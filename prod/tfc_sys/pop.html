@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="DEX_DARK">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>File</title>
+  <link rel="stylesheet" href="app.css?v=20261125-inkaspect" />
+  <script src="http://127.0.0.1:43170/skins/dsc-load.js" data-rom="cc.tfc" data-pick></script>
+</head>
+<body class="pop">
+  <header class="dex-shell" data-deck-chrome data-deck-drag data-deck-drag-root data-deck-controls="min,max,close">
+    <span class="dex-shell-spine" aria-hidden="true"></span>
+    <span class="chip dex-shell-chip" data-deck-menu title="cc.tfc · Menu">TFC</span>
+    <span class="title dex-shell-mark" id="capTitle" data-shell-stamp="FILED">File</span>
+    <span class="mode" id="mode" hidden>
+      <button type="button" id="modePreview">Preview</button>
+      <button type="button" id="modeEdit">Edit</button>
+    </span>
+    <span class="mode" id="fit" hidden>
+      <button type="button" data-fit="stretch">Stretch</button>
+      <button type="button" data-fit="fill">Fill</button>
+      <button type="button" data-fit="center">Center</button>
+      <button type="button" data-fit="tile">Tile</button>
+    </span>
+    <span class="mode" id="lock" hidden>
+      <button type="button" data-lock="bg" title="Lock as a background. Clicks pass through except the top edge.">BG</button>
+      <button type="button" data-lock="pin" title="Pin on top. Drag moves it, and does not offer it to another app.">Pin</button>
+    </span>
+    <button type="button" id="putBack">Put back</button>
+    <button type="button" id="save" hidden>Save</button>
+    <span class="spacer"></span>
+    <span class="dex-shell-tape" aria-hidden="true"></span>
+    <div data-deck-window-controls></div>
+  </header>
+  <div class="stage" id="stage"></div>
+  <p class="status" id="status"></p>
+  <script src="pic-ink.js?v=20261125-inkaspect"></script>
+  <script src="md.js?v=20261122-mdpreview"></script>
+  <script src="view.js?v=2"></script>
+  <script src="pop.js?v=20261122-savekeys"></script>
+</body>
+</html>

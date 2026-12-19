@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+desk-server.log
+store/connectors.yaml
+store/connectors.json
+store/connectors.json.migrated
+store/notes.yaml
+store/blotters/
+store/icons/
+store/protected.txt
+store/pictures-cache/

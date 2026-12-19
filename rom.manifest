@@ -1,0 +1,18 @@
+{
+  "title": "THE FILE CABINET",
+  "sku": "cc.tfc",
+  "id": "cc.tfc",
+  "profile": "desk",
+  "width": 980,
+  "height": 680,
+  "debug": false,
+  "port": 43179,
+  "spawn": [
+    "python",
+    "prod\\tfc_sys\\server.py"
+  ],
+  "description": "A cabinet of folder connectors. Open a folder, preview a file, pop it onto the desk.",
+  "producer_id": "cc",
+  "producer": "CC",
+  "producer_chip": "cc"
+}

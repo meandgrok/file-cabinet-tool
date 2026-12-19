@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="DEX_DARK">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>THE FILE CABINET</title>
+  <link rel="stylesheet" href="app.css?v=20261125-jump" />
+  <script src="http://127.0.0.1:43170/skins/dsc-load.js" data-rom="cc.tfc" data-pick></script>
+</head>
+<body>
+  <header class="dex-shell" data-deck-chrome data-deck-drag data-deck-drag-root data-deck-controls="min,max,close">
+    <span class="dex-shell-spine" aria-hidden="true"></span>
+    <span class="chip dex-shell-chip" data-deck-menu title="cc.tfc · Menu">TFC</span>
+    <span class="title dex-shell-mark" id="capTitle" data-shell-stamp="CABINET">THE FILE CABINET</span>
+    <span class="spacer"></span>
+    <span class="dex-shell-tape" aria-hidden="true"></span>
+    <div data-deck-window-controls></div>
+  </header>
+  <div class="app" id="app"></div>
+  <p class="status" id="status"></p>
+
+  <dialog id="add">
+    <form method="dialog" id="addForm">
+      <p class="dlg-title" id="addTitle">Add connector</p>
+      <label>Name <input id="addName" type="text" maxlength="48" autocomplete="off" required /></label>
+      <label>Folder
+        <span class="path-row">
+          <input id="addPath" type="text" spellcheck="false" placeholder="C:\Users\…" required />
+          <button type="button" id="addBrowse">Browse</button>
+        </span>
+      </label>
+      <p class="lbl">Icon <span class="opt">optional</span></p>
+      <span class="icon-row" id="iconChoices">
+        <button type="button" data-icon="">none</button>
+        <button type="button" data-icon="▤">▤</button>
+        <button type="button" data-icon="✎">✎</button>
+        <button type="button" data-icon="★">★</button>
+      </span>
+      <input id="addIcon" type="text" maxlength="8" placeholder="or type a character" autocomplete="off" aria-label="Icon" />
+      <p class="lbl">Image icon <span class="opt">.png .ico .svg, 256 KB max</span></p>
+      <span class="img-row">
+        <span class="mark" id="addImgShow"></span>
+        <input id="addImg" type="file" accept=".png,.ico,.svg" aria-label="Image icon" />
+        <button type="button" class="ghost" id="addImgClear">Default icon</button>
+      </span>
+      <p class="lbl">Color</p>
+      <span class="swatch-row" id="colorChoices"></span>
+      <p class="dlg-note" id="addNote"></p>
+      <div class="dlg-row">
+        <button type="button" class="ghost" id="addCancel">Cancel</button>
+        <button type="submit" value="ok" id="addOk">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- TFC_CTXMENU 20261122 -->
+  <div id="ctx" hidden role="menu">
+    <div class="ctx-where" id="ctxwhere"></div>
+  </div>
+  <dialog id="tfcask">
+    <p class="dlg-title" id="tfcasktitle">Name</p>
+    <p class="hint" id="tfcaskwhere"></p>
+    <label><span id="tfcasklab">Name</span> <input id="tfcaskin" type="text" maxlength="120" autocomplete="off" /></label>
+    <p class="hint" id="tfcaskhint"></p>
+    <p id="tfcaskerr"></p>
+    <div class="dlg-row">
+      <button type="button" class="ghost" id="tfcaskcancel">Cancel</button>
+      <button type="button" id="tfcaskok">OK</button>
+    </div>
+  </dialog>
+  <dialog id="tfcmove">
+    <p class="dlg-title">Move to a folder</p>
+    <p id="tfcmovewho"></p>
+    <div class="move-nav">
+      <button type="button" class="up" id="tfcmoveup" aria-label="Up one folder">Up</button>
+      <span class="crumb" id="tfcmovecrumb"></span>
+    </div>
+    <div class="move-list" id="tfcmovelist"></div>
+    <p id="tfcmoveerr"></p>
+    <div class="dlg-row">
+      <button type="button" class="ghost" id="tfcmovecancel">Cancel</button>
+      <button type="button" id="tfcmoveok">Move here</button>
+    </div>
+  </dialog>
+  <dialog id="tfctrash">
+    <p class="dlg-title">Move to trash</p>
+    <p id="tfctrashmsg"></p>
+    <div class="dlg-row">
+      <button type="button" class="ghost" id="tfctrashcancel">Cancel</button>
+      <button type="button" value="ok" id="tfctrashok">Trash</button>
+    </div>
+  </dialog>
+  <script src="pic-ink.js?v=20261125-inkaspect"></script>
+<script src="md.js?v=20261122-mdpreview"></script>
+  <script src="view.js?v=20261125-inkaspect"></script>
+  <script src="plate.js?v=20261125-jump"></script>
+  <script src="dxe.js?v=5"></script>
+  <script src="navhist.js?v=20261120-backnav"></script>
+  <script src="ctxmenu.js?v=20261125-roseimg1"></script>
+  <script src="app.js?v=20261125-jump"></script>
+</body>
+</html>
