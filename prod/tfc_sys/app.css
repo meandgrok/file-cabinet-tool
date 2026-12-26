@@ -1035,11 +1035,13 @@ dialog input[type="text"] {
   min-width: 216px;
   max-width: min(320px, calc(100vw - 16px));
   padding: 8px 6px 6px;
-  background: var(--tfc-panel);
-  color: var(--tfc-ink);
-  border: 1px solid var(--tfc-cap-rule);
-  border-radius: var(--tfc-r-8);
-  box-shadow: var(--tfc-pop-shadow);
+  background: var(--dex-role-menu, var(--tfc-panel));
+  background-image: var(--dex-role-menu-image, none);
+  color: var(--dex-role-menu-ink, var(--tfc-ink));
+  border: 1px solid var(--dex-role-menu-edge, var(--tfc-cap-rule));
+  border-radius: var(--dex-role-menu-radius, var(--tfc-r-8));
+  box-shadow: var(--dex-role-menu-shadow, var(--tfc-pop-shadow));
+  font-family: var(--dex-role-menu-font, inherit);
 }
 #ctx .ctx-where {
   padding: 4px 12px 10px;
