@@ -1101,11 +1101,15 @@
     capTitle.textContent = "THE FILE CABINET";
     document.title = "THE FILE CABINET";
     var home = el("div", "home");
-    var bar = el("div", "toolbar");
-    var add = el("button", "", "Add connector");
+    var bar = el("div", "toolbar home-bar");
+    var add = el("button", "home-add", "Add connector");
     add.type = "button";
     add.addEventListener("click", openAdd);
     bar.appendChild(histButtons());
+    var head = el("div", "home-head");
+    head.appendChild(el("h1", "home-title", "Cabinet Overview"));
+    head.appendChild(el("p", "home-sub", "Folders connected to this cabinet"));
+    bar.appendChild(head);
     bar.appendChild(add);
     bar.appendChild(searchForm());
     home.appendChild(bar);
@@ -1113,18 +1117,26 @@
     if (!state.connectors.length) {
       home.appendChild(el("p", "empty", "No connectors."));
     }
+    var list = el("div", "conn-list");
     sortedConnectors().forEach(function (c) {
-      var row = el("div", "conn-row");
+      var row = el("div", "conn-row" + (c.starred ? " is-pinned" : "") + (c.exists === false ? " is-missing" : ""));
       var open = tint(el("button", "conn"), c);
       open.type = "button";
       var mark = markFor(c);
       var meta = el("span", "meta");
-      meta.appendChild(el("span", "name", c.name));
-      meta.appendChild(el("span", "path", c.path));
+      var nameLine = el("span", "name-line");
+      nameLine.appendChild(el("span", "name", c.name));
+      if (c.starred) nameLine.appendChild(el("span", "conn-badge pinned", "Pinned"));
+      if (c.exists === false) nameLine.appendChild(el("span", "conn-badge missing", "Missing"));
+      else if (c.exists === true) nameLine.appendChild(el("span", "conn-badge folder", "Folder"));
+      meta.appendChild(nameLine);
+      var path = el("span", "path", c.path);
+      path.title = c.path;
+      meta.appendChild(path);
       open.appendChild(mark);
       open.appendChild(meta);
       open.addEventListener("click", function () { enter(c.id); });
-      var rm = el("button", "", "Remove");
+      var rm = el("button", "conn-act conn-remove", "Remove");
       rm.type = "button";
       rm.addEventListener("click", function () { removeConnector(c); });
       var star = el("button", "star-btn" + (c.starred ? " on" : ""), c.starred ? "\u2605" : "\u2606");
@@ -1132,15 +1144,16 @@
       star.title = c.starred ? "Unstar" : "Star (keeps it at the top)";
       star.setAttribute("aria-pressed", c.starred ? "true" : "false");
       star.addEventListener("click", function () { toggleStar(c); });
-      var edit = el("button", "", "Edit");
+      var edit = el("button", "conn-act conn-edit", "Edit");
       edit.type = "button";
       edit.addEventListener("click", function () { openAdd(c); });
       row.appendChild(star);
       row.appendChild(open);
       row.appendChild(edit);
       row.appendChild(rm);
-      home.appendChild(row);
+      list.appendChild(row);
     });
+    home.appendChild(list);
     app.appendChild(home);
   }
 

@@ -264,6 +264,7 @@ def public_connector(row: dict[str, Any]) -> dict[str, Any]:
         "color": row.get("color") or "",
         "starred": bool(row.get("starred")),
         "icon_file": row.get("icon_file") or "",
+        "exists": connector_root(row) is not None,  # ARS-239: Cabinet Overview shows Folder / Missing
     }
 
 
