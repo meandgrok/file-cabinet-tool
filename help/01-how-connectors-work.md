@@ -9,7 +9,7 @@ Nothing is moved or copied. fileCAB only looks into the folder and works with th
 A fresh install starts with two connectors:
 
 - **Rosewood**, your own folder at `~/Rosewood`, for your files.
-- **Help**, this folder of guides.
+- **Help**, a folder of guides. Each ROM on your desk can add its own booklet here.
 
 ## Add a connector
 

@@ -2604,7 +2604,19 @@ def bundled_help_dir() -> Path | None:
     """The help/ guides shipped inside this ROM, found from the ROM root
     (prod/tfc_sys/server.py -> two folders up), so it works in a checkout and
     in an installed .rom alike. None when the folder is not there.
+
+    When Rosewood OS starts fileCAB it sets ROSEWOOD_HELP_DIR to the shared Help
+    binder (one booklet folder per ROM). If that folder exists, Help points there.
+    Running on its own, fileCAB falls back to its own bundled help/ folder.
     """
+    shared = os.environ.get("ROSEWOOD_HELP_DIR", "").strip()
+    if shared:
+        try:
+            binder = Path(shared).expanduser()
+            if binder.is_dir():
+                return binder.resolve()
+        except OSError:
+            pass
     try:
         cand = ROM / "help"
         if cand.is_dir():
