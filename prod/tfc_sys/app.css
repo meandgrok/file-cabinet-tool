@@ -1832,7 +1832,7 @@ p.status:empty { display: none; }
 .rw-badge-missing {
   display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
   font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em;
-  background: var(--dex-cap-close, #B03A2E); color: var(--dex-cap-close-ink, #FFFDF8);
+  background: var(--dex-role-badge-missing, var(--dex-cap-close, #B03A2E)); color: var(--dex-role-badge-missing-ink, var(--dex-cap-close-ink, #FFFDF8));
   flex: 0 0 auto;
 }
 .rw-badge-pin {
