@@ -2600,6 +2600,31 @@ def sweep_notes() -> None:
                     sys.stderr.write(f"tfc: note sweep {c}: {type(e).__name__}: {e}\n") if sys.stderr else None
 
 
+def seed_rosewood_home() -> None:
+    """First run only: when no connectors file exists yet, make ~/Rosewood and
+    register it as the default "Rosewood" connector, so a new desk never opens
+    on "No connectors.".
+
+    A connectors file that already exists is never touched, even when its list
+    is empty (the user removed every connector). An old connectors.json, or a
+    migrated one, counts as an existing list too.
+    """
+    if CONNECTORS.exists() or CONNECTORS_JSON.exists():
+        return
+    if CONNECTORS_JSON.with_name(CONNECTORS_JSON.name + ".migrated").exists():
+        return
+    try:
+        home = Path.home() / "Rosewood"
+        home.mkdir(parents=True, exist_ok=True)
+        row = {"id": secrets.token_hex(4), "name": "Rosewood", "path": str(home.resolve()), "icon": ""}
+        with LOCK:
+            if CONNECTORS.exists():
+                return
+            save_connectors([row])
+    except OSError as e:
+        sys.stderr.write(f"tfc: Rosewood home connector not made: {type(e).__name__}: {e}\n")
+
+
 def prepare_standalone() -> None:
     """Standalone copy: make sure store/ exists with an empty connectors list."""
     if not STANDALONE:
@@ -2613,6 +2638,7 @@ def prepare_standalone() -> None:
 
 
 def main() -> None:
+    seed_rosewood_home()  # before prepare_standalone writes an empty list on a fresh standalone copy
     prepare_standalone()
     try:
         pictures.refresh_soon(picture_rows())  # IMGLIB: warm the shared picture catalog in the background
