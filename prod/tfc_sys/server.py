@@ -2600,10 +2600,24 @@ def sweep_notes() -> None:
                     sys.stderr.write(f"tfc: note sweep {c}: {type(e).__name__}: {e}\n") if sys.stderr else None
 
 
+def bundled_help_dir() -> Path | None:
+    """The help/ guides shipped inside this ROM, found from the ROM root
+    (prod/tfc_sys/server.py -> two folders up), so it works in a checkout and
+    in an installed .rom alike. None when the folder is not there.
+    """
+    try:
+        cand = ROM / "help"
+        if cand.is_dir():
+            return cand.resolve()
+    except OSError:
+        pass
+    return None
+
+
 def seed_rosewood_home() -> None:
     """First run only: when no connectors file exists yet, make ~/Rosewood and
-    register it as the default "Rosewood" connector, so a new desk never opens
-    on "No connectors.".
+    register it as the default "Rosewood" connector, plus a "Help" connector
+    for the bundled help/ guides, so a new desk never opens on "No connectors.".
 
     A connectors file that already exists is never touched, even when its list
     is empty (the user removed every connector). An old connectors.json, or a
@@ -2616,11 +2630,14 @@ def seed_rosewood_home() -> None:
     try:
         home = Path.home() / "Rosewood"
         home.mkdir(parents=True, exist_ok=True)
-        row = {"id": secrets.token_hex(4), "name": "Rosewood", "path": str(home.resolve()), "icon": ""}
+        rows = [{"id": secrets.token_hex(4), "name": "Rosewood", "path": str(home.resolve()), "icon": ""}]
+        help_dir = bundled_help_dir()
+        if help_dir is not None:
+            rows.append({"id": secrets.token_hex(4), "name": "Help", "path": str(help_dir), "icon": ""})
         with LOCK:
             if CONNECTORS.exists():
                 return
-            save_connectors([row])
+            save_connectors(rows)
     except OSError as e:
         sys.stderr.write(f"tfc: Rosewood home connector not made: {type(e).__name__}: {e}\n")
 
