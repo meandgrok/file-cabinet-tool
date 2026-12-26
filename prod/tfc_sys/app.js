@@ -403,33 +403,95 @@
 
   function folderKey() { return state.cid + "\n" + state.rel; }
 
-  function render() {
-    var filesEl = app.querySelector(".files");
-    var key = folderKey();
-    if (filesEl && listKey === key) listTop = filesEl.scrollTop;
-    var cabBody = app.querySelector(".cab-body");
-    if (cabBody) cabScroll = cabBody.scrollTop;
-    lastSig = outSig();
-    app.textContent = "";
-    if (!state.cid) renderHome();
-    else renderInside();
-    if (state.searchStatus) app.appendChild(searchPanel());
-    var next = app.querySelector(".files");
-    if (next) {
-      if (listKey !== key) { listKey = key; listTop = 0; }
-      next.scrollTop = listTop;
-      if (state.reveal) {
-        var on = next.querySelector(".row.on");
-        if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
-        state.reveal = false;
-        listTop = next.scrollTop;
+  var rwOpenMenuEl = null;
+  var rwOpenMenuBtn = null;
+  function closeRwMenu() {
+    if (rwOpenMenuEl) { rwOpenMenuEl.remove(); rwOpenMenuEl = null; }
+    if (rwOpenMenuBtn) { rwOpenMenuBtn.setAttribute("aria-expanded", "false"); rwOpenMenuBtn = null; }
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (!rwOpenMenuEl) return;
+    if (rwOpenMenuEl.contains(e.target) || (rwOpenMenuBtn && rwOpenMenuBtn.contains(e.target))) return;
+    closeRwMenu();
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && rwOpenMenuEl) { e.stopPropagation(); closeRwMenu(); }
+  });
+
+  function openRwMenu(anchorBtn, items, label) {
+    if (rwOpenMenuBtn === anchorBtn && rwOpenMenuEl) { closeRwMenu(); return; }
+    closeRwMenu();
+    rwOpenMenuBtn = anchorBtn;
+    anchorBtn.setAttribute("aria-expanded", "true");
+    var rect = anchorBtn.getBoundingClientRect();
+    var menu = document.createElement("div");
+    menu.setAttribute("data-dsc-role", "menu");
+    menu.setAttribute("role", "menu");
+    if (label) menu.setAttribute("aria-label", label);
+    items.forEach(function (it) {
+      if (it.sep) {
+        var sep = el("div", "rw-menu-sep");
+        menu.appendChild(sep);
+        return;
       }
-    } else {
-      listKey = key;
+      var b = el("button", "rw-menu-item", it.label);
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      if (it.disabled) b.disabled = true;
+      b.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        closeRwMenu();
+        if (it.run) it.run();
+      });
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    var mw = menu.offsetWidth || 200;
+    var mh = menu.offsetHeight || 160;
+    var left = Math.min(window.innerWidth - mw - 10, Math.max(8, rect.right - mw));
+    var top = rect.bottom + 6;
+    if (top + mh > window.innerHeight - 10) top = Math.max(8, rect.top - mh - 6);
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
+    rwOpenMenuEl = menu;
+  }
+
+  function placeDotColor(c, idx) {
+    if (c && c.color) return c.color;
+    var nm = String((c && c.name) || "").toLowerCase();
+    if (nm === "my files") return "#2B8F96";
+    if (nm === "help") return "#DFB460";
+    if (c && c.appdata) return "#7C6AE6";
+    var pal = ["#2B8F96", "#DFB460", "#7C6AE6", "#E45735", "#2E8F63", "#2F66C4"];
+    return pal[(idx || 0) % pal.length];
+  }
+
+  function mdHeadingTitle(text) {
+    if (!text) return "";
+    var s = String(text).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+    var fm = s.match(/^---\n([\s\S]*?)\n---\n?/);
+    if (fm) {
+      var tm = fm[1].match(/^title:\s*(.+)$/m);
+      if (tm) return tm[1].trim().replace(/^["']|["']$/g, "");
+      s = s.slice(fm[0].length);
     }
-    var nextCab = app.querySelector(".cab-body");
-    if (nextCab) nextCab.scrollTop = cabScroll;
-    histRestoreScroll();
+    var h1 = s.match(/^\s*#\s+(.+)$/m);
+    return h1 ? h1[1].trim() : "";
+  }
+
+  function render() {
+    closeRwMenu();
+    app.innerHTML = "";
+    if (state.cid && !current()) {
+      state.cid = "";
+      state.rel = "";
+      state.entries = [];
+      state.selected = "";
+      state.file = null;
+    }
+    renderOption1();
+    histPaint();
+    announceActive();
   }
 
   function searchScopeValue() {
@@ -1097,216 +1159,576 @@
       tr.addEventListener("close", function () { state.trashAsk = null; });
     }
   }
-  function renderHome() {
-    capTitle.textContent = "THE FILE CABINET";
-    document.title = "THE FILE CABINET";
-    var home = el("div", "home");
-    var bar = el("div", "toolbar home-bar");
-    var add = el("button", "home-add", "Add connector");
-    add.type = "button";
-    add.addEventListener("click", openAdd);
-    bar.appendChild(histButtons());
-    var head = el("div", "home-head");
-    head.appendChild(el("h1", "home-title", "Cabinet Overview"));
-    head.appendChild(el("p", "home-sub", "Folders connected to this cabinet"));
-    bar.appendChild(head);
-    bar.appendChild(add);
-    bar.appendChild(searchForm());
-    home.appendChild(bar);
-    if (state.searchStatus) { app.appendChild(home); return; }
-    if (!state.connectors.length) {
-      home.appendChild(el("p", "empty", "No connectors."));
-    }
-    var list = el("div", "conn-list");
-    sortedConnectors().forEach(function (c) {
-      var row = el("div", "conn-row" + (c.starred ? " is-pinned" : "") + (c.exists === false ? " is-missing" : ""));
-      var open = tint(el("button", "conn"), c);
-      open.type = "button";
-      var mark = markFor(c);
-      var meta = el("span", "meta");
-      var nameLine = el("span", "name-line");
-      nameLine.appendChild(el("span", "name", c.name));
-      if (c.starred) nameLine.appendChild(el("span", "conn-badge pinned", "Pinned"));
-      if (c.exists === false) nameLine.appendChild(el("span", "conn-badge missing", "Missing"));
-      else if (c.exists === true) nameLine.appendChild(el("span", "conn-badge folder", "Folder"));
-      meta.appendChild(nameLine);
-      var path = el("span", "path", c.path);
-      path.title = c.path;
-      meta.appendChild(path);
-      open.appendChild(mark);
-      open.appendChild(meta);
-      open.addEventListener("click", function () { enter(c.id); });
-      var rm = el("button", "conn-act conn-remove", "Remove");
-      rm.type = "button";
-      rm.addEventListener("click", function () { removeConnector(c); });
-      var star = el("button", "star-btn" + (c.starred ? " on" : ""), c.starred ? "\u2605" : "\u2606");
-      star.type = "button";
-      star.title = c.starred ? "Unstar" : "Star (keeps it at the top)";
-      star.setAttribute("aria-pressed", c.starred ? "true" : "false");
-      star.addEventListener("click", function () { toggleStar(c); });
-      var edit = el("button", "conn-act conn-edit", "Edit");
-      edit.type = "button";
-      edit.addEventListener("click", function () { openAdd(c); });
-      row.appendChild(star);
-      row.appendChild(open);
-      row.appendChild(edit);
-      row.appendChild(rm);
-      list.appendChild(row);
+  function renderHome() { return renderOption1(); }
+
+  function renderRailSearch() {
+    var box = el("div", "rw-rail-search-wrap" + (state.searchExpanded || state.searchStatus ? " is-expanded" : ""));
+    var pill = el("form", "rw-rail-search cab-search");
+    pill.setAttribute("role", "search");
+    pill.innerHTML = '<svg class="rw-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><line x1="10.7" y1="10.7" x2="14" y2="14" stroke-linecap="round"/></svg>';
+    var input = document.createElement("input");
+    input.type = "search";
+    input.placeholder = "Search\u2026";
+    input.value = state.searchQ || "";
+    input.setAttribute("aria-label", "Search files");
+    input.addEventListener("focus", function () {
+      if (!state.searchExpanded) {
+        state.searchExpanded = true;
+        box.classList.add("is-expanded");
+      }
     });
-    home.appendChild(list);
-    app.appendChild(home);
+    input.addEventListener("input", function () {
+      state.searchQ = input.value;
+      if (!input.value.trim() && state.searchStatus) {
+        state.searchStatus = "";
+        state.searchHits = [];
+        state.searchTerms = [];
+        render();
+      }
+    });
+    pill.appendChild(input);
+    if (state.searchQ || state.searchStatus) {
+      var clr = el("button", "rw-search-clr", "\u00D7");
+      clr.type = "button";
+      clr.title = "Clear search";
+      clr.setAttribute("aria-label", "Clear search");
+      clr.addEventListener("click", function () {
+        state.searchQ = "";
+        state.searchStatus = "";
+        state.searchHits = [];
+        state.searchTerms = [];
+        state.searchExpanded = false;
+        render();
+      });
+      pill.appendChild(clr);
+    }
+    pill.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      state.searchQ = input.value;
+      state.searchExpanded = true;
+      if (!state.searchQ.trim()) {
+        state.searchStatus = "";
+        state.searchHits = [];
+        render();
+        return;
+      }
+      runSearch();
+    });
+    box.appendChild(pill);
+    return box;
   }
 
-  function renderInside() {
-    var c = current();
-    var title = c ? c.name : "Connector";
-    capTitle.textContent = title;
-    document.title = title + " · THE FILE CABINET";
+  function renderRailSearchResults() {
+    var wrap = el("div", "rw-search-panel");
+    var bar = el("div", "rw-search-meta");
+    var sel = document.createElement("select");
+    sel.className = "rw-search-scope";
+    sel.setAttribute("aria-label", "Search scope");
+    var optAll = el("option", "", "All places");
+    optAll.value = "all";
+    sel.appendChild(optAll);
+    if (state.cid && current()) {
+      var optOne = el("option", "", current().name);
+      optOne.value = state.cid;
+      sel.appendChild(optOne);
+    }
+    sel.value = searchScopeValue();
+    sel.addEventListener("change", function () {
+      state.searchScope = sel.value;
+      if (state.searchQ && state.searchQ.trim()) runSearch();
+    });
+    bar.appendChild(sel);
+    wrap.appendChild(bar);
+    if (state.searchStatus === "working") {
+      wrap.appendChild(el("p", "rw-search-msg", "Searching\u2026"));
+    } else if (state.searchErr) {
+      wrap.appendChild(el("p", "rw-search-msg", state.searchErr));
+    } else if (!(state.searchHits && state.searchHits.length)) {
+      wrap.appendChild(el("p", "rw-search-msg", "No matches."));
+    } else {
+      var ul = el("div", "rw-search-hits");
+      state.searchHits.slice(0, 40).forEach(function (hit) {
+        var b = el("button", "rw-search-hit search-hit");
+        b.type = "button";
+        var nm = el("span", "rw-hit-name", hit.name || hit.rel);
+        var pl = el("span", "rw-hit-place", hit.connector || "");
+        b.appendChild(nm);
+        b.appendChild(pl);
+        b.addEventListener("click", function () { openSearchHit(hit); });
+        ul.appendChild(b);
+      });
+      wrap.appendChild(ul);
+    }
+    return wrap;
+  }
 
-    var bar = el("div", "toolbar");
-    var listShut = state.listOpen === false;
-    var filesBtn = el("button", "icon" + (listShut ? "" : " on"), "\u2630");
-    filesBtn.type = "button";
-    filesBtn.setAttribute("aria-label", "Files");
-    filesBtn.title = listShut ? "Show the file list" : "Hide the file list";
-    filesBtn.addEventListener("click", function () {
-      state.listOpen = listShut;
+  function renderRail() {
+    var rail = el("aside", "rw-rail");
+    var top = el("div", "rw-rail-top");
+    top.appendChild(renderRailSearch());
+    var tog = el("button", "rw-rail-toggle");
+    tog.type = "button";
+    tog.title = "Collapse sidebar";
+    tog.setAttribute("aria-label", "Collapse sidebar");
+    tog.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" width="15" height="15"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg>';
+    tog.addEventListener("click", function () {
+      state.listOpen = false;
       render();
     });
-    var back = el("button", "icon", "\u2191");
-    back.type = "button";
-    back.setAttribute("aria-label", "Up one folder");
-    back.title = state.rel ? "Up one folder" : "Top of this connector";
-    back.disabled = !state.rel;
-    back.addEventListener("click", goUp);
-    var make = newMenu();
-    bar.appendChild(filesBtn);
-    bar.appendChild(histButtons());
-    bar.appendChild(back);
-    bar.appendChild(make);
-    bar.appendChild(connectorMenu());
-    bar.appendChild(crumbs(c));
-    bar.appendChild(searchForm());
-    app.appendChild(bar);
-    if (state.searchStatus) return;
+    top.appendChild(tog);
+    rail.appendChild(top);
 
-    var work = el("div", "work" + (state.listOpen === false ? " is-list-shut" : ""));
-    var files = el("div", "files");
-    var here = state.rel ? state.rel.split("/").pop() : title;
-    var band = el("p", "folder-name");
-    band.title = here;
-    if (state.folderNaming && state.rel) band.appendChild(folderRenameField());
-    else {
-      band.appendChild(el("span", "fn", here));
-      if (state.rel) {
-        var fren = el("button", "fren", "Rename");
-        fren.type = "button";
-        fren.title = "Rename this folder";
-        fren.addEventListener("click", function () {
-          guardLeave("", function () { state.folderNaming = true; render(); });
-        });
-        band.appendChild(fren);
-      }
+    var scroll = el("div", "rw-rail-scroll");
+    if (state.searchStatus) {
+      scroll.appendChild(renderRailSearchResults());
     }
-    files.appendChild(band);
+
+    var sec = el("div", "rw-rail-section", "Places");
+    scroll.appendChild(sec);
+
+    var plist = el("div", "rw-place-list");
+    var conns = sortedConnectors();
+    if (!conns.length) {
+      plist.appendChild(el("p", "rw-rail-empty", "No places yet."));
+    }
+    conns.forEach(function (c, idx) {
+      var active = c.id === state.cid;
+      var item = el("div", "rw-place" + (active ? " is-open" : ""));
+      var row = el("button", "rw-place-row" + (active && !state.selected && !state.rel ? " is-active" : (active ? " is-current-place" : "")));
+      row.type = "button";
+      row.title = c.path || c.name;
+      var dot = el("span", "rw-place-dot");
+      dot.style.background = placeDotColor(c, idx);
+      row.appendChild(dot);
+      row.appendChild(el("span", "rw-place-name", c.name));
+      if (c.starred) row.appendChild(el("span", "rw-place-star", "\u2605"));
+      if (c.exists === false) row.appendChild(el("span", "rw-badge-missing", "Missing"));
+      if (active) row.appendChild(el("span", "rw-place-caret", "\u25BE"));
+      row.addEventListener("click", function () {
+        if (active && state.rel) {
+          guardLeave("", function () { enterFolder(""); });
+        } else if (active && state.selected) {
+          guardLeave("", function () { state.selected = ""; state.file = null; render(); });
+        } else if (!active) {
+          enter(c.id);
+        }
+      });
+      item.appendChild(row);
+
+      if (active) {
+        var tree = el("div", "rw-place-tree");
+        if (state.rel) {
+          var parts = state.rel.split("/").filter(Boolean);
+          var acc = "";
+          parts.forEach(function (part, pi) {
+            acc = acc ? acc + "/" + part : part;
+            (function (targetRel) {
+              var fb = el("button", "rw-tree-folder-crumb");
+              fb.type = "button";
+              fb.style.paddingLeft = (12 + pi * 10) + "px";
+              fb.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" width="13" height="13" aria-hidden="true"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>';
+              fb.appendChild(el("span", "", part));
+              fb.addEventListener("click", function () {
+                guardLeave("", function () {
+                  if (targetRel === state.rel && state.selected) {
+                    state.selected = ""; state.file = null; render();
+                  } else {
+                    enterFolder(targetRel);
+                  }
+                });
+              });
+              tree.appendChild(fb);
+            })(acc);
+          });
+        }
+        var indent = state.rel ? (16 + state.rel.split("/").filter(Boolean).length * 8) : 12;
+        if (!state.entries.length) {
+          var emp = el("p", "rw-tree-empty", "Empty folder");
+          emp.style.paddingLeft = indent + "px";
+          tree.appendChild(emp);
+        }
+        state.entries.forEach(function (e) {
+          var isSel = e.rel === state.selected;
+          var tr = el("button", "rw-tree-item" + (isSel ? " is-active" : "") + (e.kind === "dir" ? " is-dir" : ""));
+          tr.type = "button";
+          tr.style.paddingLeft = indent + "px";
+          tr.setAttribute("data-rel", e.rel);
+          tr.setAttribute("data-name", e.name);
+          tr.setAttribute("data-kind", e.kind);
+          if (e.pack) tr.setAttribute("data-pack", "1");
+          tr.title = e.name;
+          if (e.kind === "dir") {
+            tr.innerHTML = '<svg class="rw-tree-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" width="13" height="13" aria-hidden="true"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>';
+          } else if (isSel) {
+            tr.appendChild(el("span", "rw-tree-dot"));
+          } else {
+            tr.appendChild(el("span", "rw-tree-spacer"));
+          }
+          tr.appendChild(el("span", "rw-tree-label", e.name));
+          tr.addEventListener("click", function () {
+            if (isDxe(e)) selectDxe(e.rel);
+            else if (e.kind === "dir") enterFolder(e.rel);
+            else selectFile(e.rel);
+          });
+          tree.appendChild(tr);
+        });
+        bindFilesMenu(tree);
+        item.appendChild(tree);
+      }
+      plist.appendChild(item);
+    });
+    scroll.appendChild(plist);
+    rail.appendChild(scroll);
+
+    var foot = el("div", "rw-rail-foot");
+    var addBtn = el("button", "rw-rail-add", "+ Add folder");
+    addBtn.type = "button";
+    addBtn.addEventListener("click", function () { openAdd(); });
+    foot.appendChild(addBtn);
+    rail.appendChild(foot);
+    return rail;
+  }
+
+  function renderWhisperCrumb(c, includeFolder) {
+    if (!c) return null;
+    var parts = state.rel ? state.rel.split("/").filter(Boolean) : [];
+    if (!parts.length && !includeFolder) return null;
+    var nav = el("nav", "rw-crumb");
+    nav.setAttribute("aria-label", "Path");
+    var rootBtn = el("button", "", c.name);
+    rootBtn.type = "button";
+    rootBtn.addEventListener("click", function () {
+      guardLeave("", function () { enterFolder(""); });
+    });
+    nav.appendChild(rootBtn);
+    var acc = "";
+    parts.forEach(function (seg) {
+      acc = acc ? acc + "/" + seg : seg;
+      nav.appendChild(el("span", "rw-crumb-sep", "/"));
+      (function (target) {
+        var b = el("button", "", seg);
+        b.type = "button";
+        b.addEventListener("click", function () {
+          guardLeave("", function () {
+            if (target === state.rel && state.selected) {
+              state.selected = ""; state.file = null; render();
+            } else {
+              enterFolder(target);
+            }
+          });
+        });
+        nav.appendChild(b);
+      })(acc);
+    });
+    return nav;
+  }
+
+  function renderCanvasOverview(canvas) {
+    var head = el("div", "rw-canvas-head");
+    var left = el("div", "rw-canvas-head-left");
+    left.appendChild(el("h1", "rw-canvas-title", "My Places"));
+    left.appendChild(el("p", "rw-canvas-sub", "Folders connected to fileCAB"));
+    head.appendChild(left);
+    var acts = el("div", "rw-canvas-actions");
+    var add = el("button", "rw-btn-primary", "+ Add folder");
+    add.type = "button";
+    add.addEventListener("click", function () { openAdd(); });
+    acts.appendChild(add);
+    head.appendChild(acts);
+    canvas.appendChild(head);
+
+    var conns = sortedConnectors();
+    if (!conns.length) {
+      canvas.appendChild(el("p", "rw-empty-note", "No folders connected yet. Click + Add folder to connect one."));
+      return;
+    }
+    var list = el("div", "rw-overview-list");
+    conns.forEach(function (c, idx) {
+      var card = el("div", "rw-overview-card" + (c.exists === false ? " is-missing" : ""));
+      var main = el("button", "rw-overview-open");
+      main.type = "button";
+      var dot = el("span", "rw-place-dot");
+      dot.style.background = placeDotColor(c, idx);
+      main.appendChild(dot);
+      var meta = el("span", "rw-overview-meta");
+      var topLine = el("span", "rw-overview-name-line");
+      topLine.appendChild(el("span", "rw-overview-name", c.name));
+      if (c.starred) topLine.appendChild(el("span", "rw-badge-pin", "Pinned"));
+      if (c.exists === false) topLine.appendChild(el("span", "rw-badge-missing", "Missing"));
+      else if (c.appdata) topLine.appendChild(el("span", "rw-badge-soft", "App data"));
+      else topLine.appendChild(el("span", "rw-badge-soft", "Folder"));
+      meta.appendChild(topLine);
+      var pEl = el("span", "rw-overview-path", c.path);
+      pEl.title = c.path;
+      meta.appendChild(pEl);
+      main.appendChild(meta);
+      main.addEventListener("click", function () { enter(c.id); });
+      card.appendChild(main);
+
+      if (!c.appdata) {
+        var ov = el("button", "rw-overflow-btn", "\u22EF");
+        ov.type = "button";
+        ov.title = "Place actions";
+        ov.setAttribute("aria-label", "Place actions");
+        ov.setAttribute("aria-haspopup", "menu");
+        ov.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          openRwMenu(ov, [
+            { label: c.starred ? "Unpin place" : "Pin to top", run: function () { toggleStar(c); } },
+            { label: "Edit folder\u2026", run: function () { openAdd(c); } },
+            { sep: true },
+            { label: "Remove", run: function () { removeConnector(c); } }
+          ], c.name + " actions");
+        });
+        card.appendChild(ov);
+      }
+      list.appendChild(card);
+    });
+    canvas.appendChild(list);
+  }
+
+  function renderCanvasFolder(canvas, c) {
+    var here = state.rel ? state.rel.split("/").pop() : c.name;
+    var head = el("div", "rw-canvas-head");
+    var left = el("div", "rw-canvas-head-left");
+    var crumb = renderWhisperCrumb(c, false);
+    if (crumb) left.appendChild(crumb);
+    if (state.folderNaming && state.rel) {
+      left.appendChild(folderRenameField());
+    } else {
+      left.appendChild(el("h1", "rw-canvas-title", here));
+      left.appendChild(el("p", "rw-canvas-sub", fullPath(state.rel)));
+    }
+    head.appendChild(left);
+
+    var acts = el("div", "rw-canvas-actions");
+    var newBtn = el("button", "rw-btn-primary", "+ New");
+    newBtn.type = "button";
+    newBtn.setAttribute("aria-haspopup", "menu");
+    newBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      openRwMenu(newBtn, [
+        { label: "New file\u2026", run: function () { createAt("new-file", state.rel, true); } },
+        { label: "New rosedoc\u2026", run: function () { createAt("new-rosedoc", state.rel, true); } },
+        { label: "New folder\u2026", run: function () { createAt("new-folder", state.rel, true); } }
+      ], "New item");
+    });
+    acts.appendChild(newBtn);
+
+    var ov = el("button", "rw-overflow-btn", "\u22EF");
+    ov.type = "button";
+    ov.title = "More actions";
+    ov.setAttribute("aria-label", "More actions");
+    ov.setAttribute("aria-haspopup", "menu");
+    ov.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var items = [];
+      if (state.rel) {
+        items.push({ label: "Rename folder", run: function () { guardLeave("", function () { state.folderNaming = true; render(); }); } });
+      }
+      items.push({
+        label: "Copy path",
+        run: function () {
+          var p = fullPath(state.rel);
+          if (p) copyText(p).then(function () { say("Copied " + p); }, function () { say("could not copy that path", true); });
+        }
+      });
+      if (!c.appdata) {
+        items.push({ sep: true });
+        items.push({ label: c.starred ? "Unpin place" : "Pin place", run: function () { toggleStar(c); } });
+        items.push({ label: "Edit place\u2026", run: function () { openAdd(c); } });
+        items.push({ label: "Remove place", run: function () { removeConnector(c); } });
+      }
+      openRwMenu(ov, items, "Folder actions");
+    });
+    acts.appendChild(ov);
+    head.appendChild(acts);
+    canvas.appendChild(head);
+
+    var body = el("div", "rw-folder-list");
     if (!state.entries.length) {
-      files.appendChild(el("p", "hint", "This folder is empty."));
+      body.appendChild(el("p", "rw-empty-note", "This folder is empty."));
     }
     state.entries.forEach(function (e) {
-      var away = e.kind !== "dir" && isOut(state.cid, e.rel);
-      var row = el("div", "row" + (e.rel === state.selected ? " on" : "") + (away ? " is-out" : ""));
+      var row = el("button", "rw-folder-row");
+      row.type = "button";
       row.setAttribute("data-rel", e.rel);
       row.setAttribute("data-name", e.name);
       row.setAttribute("data-kind", e.kind);
       if (e.pack) row.setAttribute("data-pack", "1");
-      var name = el("button", "nm", e.name);
-      name.type = "button";
-      name.addEventListener("click", function () {
+      var ico = el("span", "rw-folder-ico");
+      if (e.kind === "dir") {
+        ico.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" width="15" height="15"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>';
+      } else {
+        ico.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" width="15" height="15"><path d="M4 2.5h5.2L12.5 5.8V13.5h-8.5z"/><path d="M9 2.5V6h3.5"/></svg>';
+      }
+      row.appendChild(ico);
+      row.appendChild(el("span", "rw-folder-name", e.name));
+      row.appendChild(el("span", "rw-folder-kind", isDxe(e) ? ".dxe" : (e.kind === "dir" ? "folder" : (e.ext || e.kind))));
+      row.addEventListener("click", function () {
         if (isDxe(e)) selectDxe(e.rel);
         else if (e.kind === "dir") enterFolder(e.rel);
         else selectFile(e.rel);
       });
-      row.appendChild(name);
-      row.appendChild(el("span", "kind", isDxe(e) ? ".dxe" : e.kind === "dir" ? "folder" : (e.ext || e.kind)));
-      row.appendChild(copyPathButton(e.rel, "cp", "\u29C9"));
-      if ((e.kind === "edit" || e.kind === "code") && window.__DESK_EMBED) {
-        row.setAttribute("data-hand", "doc");
-        row.setAttribute("data-hand-name", e.name);
-        row.setAttribute("data-hand-url", "/api/carry?c=" + encodeURIComponent(state.cid) + "&p=" + encodeURIComponent(e.rel));
-      }
-      if (e.kind !== "dir") {
-        var pop = el("button", "pop", away ? "Show" : "Pop");
-        pop.type = "button";
-        pop.addEventListener("click", function () { popFile(e.rel, e.name); });
-        row.appendChild(pop);
-      }
-      files.appendChild(row);
+      body.appendChild(row);
     });
-    bindFilesMenu(files);
-
-    var view = el("div", "view");
-    var dxeOpen = !!(state.file && state.file.dxe && state.selected);
-    var mdOpen = !dxeOpen && state.file && state.selected && window.TFCMd.isMd(state.file) && !state.file.note;
-    if (dxeOpen) {
-      var dbar = el("div", "view-bar");
-      dbar.appendChild(el("span", "nm", state.file.name || state.selected));
-      if (state.dxe && state.dxe.ok) dbar.appendChild(window.TFCDxe.badge(state.dxe.edit));
-      dbar.appendChild(el("span", "dxe-ro", "read-only"));
-      dbar.appendChild(copyPathButton(state.selected, "cp-bar", "Copy path"));
-      view.appendChild(dbar);
-    } else if (state.file && state.selected) {
-      var vbar = el("div", "view-bar");
-      if (state.naming) vbar.appendChild(renameField());
-      else {
-        vbar.appendChild(el("span", "nm", state.file.name || state.selected));
-        var ren = el("button", "", "Rename");
-        ren.type = "button";
-        ren.title = "Rename this file";
-        ren.addEventListener("click", function () {
-          state.naming = true;
-          render();
-        });
-        vbar.appendChild(ren);
-      }
-      if (mdOpen) vbar.appendChild(modeToggle());
-      if (canConvert()) vbar.appendChild(convertButton());
-      if (canPack()) vbar.appendChild(packButton());
-      if (isPackage()) {
-        var cabs = el("button", cab.open ? "on" : "", "Cabinets");
-        cabs.type = "button";
-        cabs.title = isRose() ? "Cabinets for this rosedoc" : "Cabinets for this ." + (state.file.still.word || state.stillWord || "package");
-        cabs.addEventListener("click", toggleCab);
-        vbar.appendChild(cabs);
-      }
-      vbar.appendChild(copyPathButton(state.selected, "cp-bar", "Copy path"));
-      var pop2 = el("button", "pop", "Pop");
-      pop2.type = "button";
-      pop2.addEventListener("click", function () { popFile(state.selected, state.file.name); });
-      vbar.appendChild(pop2);
-      view.appendChild(vbar);
-    }
-    var stage = el("div", "stage");
-    if (dxeOpen) window.TFCDxe.fill(stage, state.dxe);
-    else if (mdOpen) fillMd(stage);
-    else if (!(state.file && state.selected && state.file.still && state.file.raw && window.TFCPlate && window.TFCPlate.fill(stage, state.file))) {
-      window.TFCView.fill(stage, state.selected ? state.file : null);
-    }
-    var body = el("div", "view-body");
-    body.appendChild(stage);
-    if (cab.open && isPackage() && cab.data && cab.rel === state.selected) body.appendChild(paintCab());
-    view.appendChild(body);
-    work.appendChild(files);
-    work.appendChild(view);
-    app.appendChild(work);
+    bindFilesMenu(body);
+    canvas.appendChild(body);
   }
 
-  // COPY_PATH 20261022: copy a file or folder's full Windows path.
+  function renderCanvasDoc(canvas, c) {
+    var dxeOpen = !!(state.file && state.file.dxe && state.selected);
+    var mdOpen = !dxeOpen && state.file && state.selected && window.TFCMd.isMd(state.file) && !state.file.note;
+    var fname = (state.file && state.file.name) || state.selected.split("/").pop();
+    var h1Title = mdOpen ? mdHeadingTitle(mdText()) : "";
+    var dispTitle = h1Title || fname;
+
+    var head = el("div", "rw-canvas-head");
+    var left = el("div", "rw-canvas-head-left");
+    var crumb = renderWhisperCrumb(c, true);
+    if (crumb) left.appendChild(crumb);
+    if (state.naming) {
+      left.appendChild(renameField());
+    } else {
+      left.appendChild(el("h1", "rw-canvas-title", dispTitle));
+      if (h1Title && h1Title !== fname) {
+        left.appendChild(el("p", "rw-canvas-sub", fname));
+      }
+    }
+    head.appendChild(left);
+
+    var acts = el("div", "rw-canvas-actions");
+    if (mdOpen) {
+      if (state.mdMode === "edit") {
+        var saveBtn = el("button", "rw-btn-primary", mdDirty() ? "Save" : "Done");
+        saveBtn.type = "button";
+        saveBtn.addEventListener("click", function () {
+          if (mdDirty()) {
+            saveMd().then(function () { state.mdMode = "preview"; render(); });
+          } else {
+            state.mdMode = "preview";
+            render();
+          }
+        });
+        acts.appendChild(saveBtn);
+      } else {
+        var editBtn = el("button", "rw-btn-primary", "Edit");
+        editBtn.type = "button";
+        editBtn.addEventListener("click", function () {
+          if (isRose() && window.__DESK_EMBED) { editInMed(); return; }
+          state.mdMode = "edit";
+          render();
+        });
+        acts.appendChild(editBtn);
+      }
+    } else if (dxeOpen) {
+      acts.appendChild(el("span", "rw-badge-soft", "Read-only"));
+    }
+
+    var ov = el("button", "rw-overflow-btn", "\u22EF");
+    ov.type = "button";
+    ov.title = "More actions";
+    ov.setAttribute("aria-label", "More actions");
+    ov.setAttribute("aria-haspopup", "menu");
+    ov.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var items = [];
+      if (!dxeOpen) {
+        items.push({ label: "Rename", run: function () { state.naming = true; render(); } });
+      }
+      if (mdOpen && state.mdMode === "edit") {
+        items.push({ label: "Save now", run: function () { saveMd(); } });
+        items.push({ label: "Preview", run: function () { state.mdMode = "preview"; render(); } });
+      }
+      if (mdOpen && isRose()) {
+        items.push({ label: state.mdMode === "crate" ? "Preview" : "Crate view", run: function () { state.mdMode = state.mdMode === "crate" ? "preview" : "crate"; render(); } });
+      }
+      if (canConvert()) {
+        items.push({ label: "Convert\u2026", run: function () { convertMd(); } });
+      }
+      if (canPack()) {
+        items.push({ label: "Pack picture", run: function () { packPicture(state.selected); } });
+      }
+      if (isPackage()) {
+        items.push({ label: cab.open ? "Hide Cabinets" : "Cabinets", run: function () { toggleCab(); } });
+      }
+      items.push({
+        label: "Copy path",
+        run: function () {
+          var p = fullPath(state.selected);
+          if (p) copyText(p).then(function () { say("Copied " + p); }, function () { say("could not copy that path", true); });
+        }
+      });
+      if (!dxeOpen) {
+        items.push({ sep: true });
+        items.push({ label: "Pop out window", run: function () { popFile(state.selected, fname); } });
+      }
+      openRwMenu(ov, items, "Document actions");
+    });
+    acts.appendChild(ov);
+    head.appendChild(acts);
+    canvas.appendChild(head);
+
+    var body = el("div", "rw-canvas-body view-body");
+    var stage = el("div", "stage");
+    if (dxeOpen) window.TFCDxe.fill(stage, state.dxe);
+    else if (mdOpen) {
+      fillMd(stage);
+      // Avoid duplicate H1 when the editorial header already displays the document H1
+      if (state.mdMode !== "edit" && h1Title) {
+        var firstH1 = stage.querySelector(".md > h1:first-child");
+        if (firstH1 && firstH1.textContent.trim() === h1Title) firstH1.remove();
+      }
+    } else if (!(state.file && state.selected && state.file.still && state.file.raw && window.TFCPlate && window.TFCPlate.fill(stage, state.file))) {
+      window.TFCView.fill(stage, state.selected ? state.file : null);
+    }
+    body.appendChild(stage);
+    if (cab.open && isPackage() && cab.data && cab.rel === state.selected) body.appendChild(paintCab());
+    canvas.appendChild(body);
+  }
+
+  function renderOption1() {
+    var c = current();
+    if (capTitle) capTitle.textContent = "fileCAB";
+    document.title = c ? (c.name + " \u00B7 fileCAB") : "fileCAB";
+
+    var shut = state.listOpen === false;
+    var body = el("div", "rw-body" + (shut ? " is-rail-shut" : ""));
+    body.appendChild(renderRail());
+
+    var canvas = el("main", "rw-canvas");
+    if (shut) {
+      var openRail = el("button", "rw-rail-reopen");
+      openRail.type = "button";
+      openRail.title = "Show sidebar";
+      openRail.setAttribute("aria-label", "Show sidebar");
+      openRail.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" width="15" height="15"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg><span>Places</span>';
+      openRail.addEventListener("click", function () {
+        state.listOpen = true;
+        render();
+      });
+      canvas.appendChild(openRail);
+    }
+
+    var inner = el("div", "rw-canvas-inner");
+    if (!c) renderCanvasOverview(inner);
+    else if (state.selected && state.file) renderCanvasDoc(inner, c);
+    else renderCanvasFolder(inner, c);
+    canvas.appendChild(inner);
+
+    body.appendChild(canvas);
+    app.appendChild(body);
+  }
+
+  // COPY_PATH (ARS-241): preserve native OS path separator ('/' on POSIX, '\\' on Windows).
   function fullPath(rel) {
     var c = current();
     var root = (c && c.path) || "";
     if (!rel) return root;
-    var tail = String(rel).replace(/\//g, "\\");
-    return root.replace(/[\\\/]+$/, "") + "\\" + tail;
+    var isWin = /^[a-zA-Z]:[\\/]/.test(root) || (root.indexOf("\\") >= 0 && root.charAt(0) !== "/");
+    var sep = isWin ? "\\" : "/";
+    var tail = String(rel).replace(/[\\/]+/g, sep).replace(isWin ? /^\\+/ : /^\/+/, "");
+    return root.replace(/[\\/]+$/, "") + sep + tail;
   }
 
   function copyText(text) {
@@ -3868,6 +4290,40 @@
   }).then(function () {
     histLoad(mindset);
     bootPlace();
+  });
+  function openHelpBooklet(booklet) {
+    if (!booklet) return;
+    var helpConn = null;
+    for (var i = 0; i < state.connectors.length; i++) {
+      if (String(state.connectors[i].name || "").toLowerCase() === "help") { helpConn = state.connectors[i]; break; }
+    }
+    if (!helpConn) return;
+    state.cid = helpConn.id;
+    state.rel = booklet;
+    state.selected = "";
+    state.file = null;
+    api("/api/list?c=" + encodeURIComponent(helpConn.id) + "&p=" + encodeURIComponent(booklet)).then(function (j) {
+      if (!j || !j.ok) { enter(helpConn.id); return; }
+      state.entries = j.entries || [];
+      var firstMd = null;
+      for (var k = 0; k < state.entries.length; k++) {
+        if (state.entries[k].kind !== "dir" && /\.md$/i.test(state.entries[k].name || "")) { firstMd = state.entries[k]; break; }
+      }
+      if (firstMd) selectFile(firstMd.rel);
+      else render();
+    }).catch(function () { enter(helpConn.id); });
+  }
+  window.addEventListener("rosewood-open-help", function (e) {
+    var bk = e && e.detail && e.detail.booklet;
+    if (!bk) return;
+    (booted || Promise.resolve()).then(function () { openHelpBooklet(bk); });
+  });
+  booted.then(function () {
+    if (window.__ROSEWOOD_PENDING_BOOKLET) {
+      var bk = window.__ROSEWOOD_PENDING_BOOKLET;
+      window.__ROSEWOOD_PENDING_BOOKLET = "";
+      openHelpBooklet(bk);
+    }
   });
   booted.then(function () {  // ?crate=HEX (a link from another rom outside the desk) opens that picture
     var want = crateFromUrl();

@@ -250,6 +250,58 @@ def load_connectors() -> list[dict[str, Any]]:
     return connections.load(CONNECTORS, CONNECTORS_JSON)
 
 
+def app_data_connectors(existing_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """ARS-241: Surface per-ROM subfolders inside ROSEWOOD_APP_DATA_DIR (e.g. app-data/datBOX/)
+    as Places automatically without mutating connectors.yaml or violating explicit connectors: []."""
+    if not existing_rows:
+        return []
+    raw = os.environ.get("ROSEWOOD_APP_DATA_DIR", "").strip()
+    if not raw:
+        return []
+    try:
+        base_dir = Path(raw).expanduser().resolve()
+    except OSError:
+        return []
+    if not base_dir.is_dir():
+        return []
+    seen_paths: set[str] = set()
+    for row in existing_rows:
+        try:
+            seen_paths.add(str(Path(str(row.get("path") or "")).expanduser().resolve()))
+        except OSError:
+            pass
+    out: list[dict[str, Any]] = []
+    try:
+        children = sorted(base_dir.iterdir(), key=lambda p: p.name.casefold())
+    except OSError:
+        return []
+    for child in children:
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        try:
+            resolved = str(child.resolve())
+        except OSError:
+            continue
+        if resolved in seen_paths:
+            continue
+        slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", child.name).strip("-").lower() or "rom"
+        out.append({
+            "id": f"appdata-{slug}",
+            "name": child.name,
+            "path": resolved,
+            "icon": "",
+            "color": "#7C6AE6",
+            "appdata": True,
+        })
+    return out
+
+
+def effective_connectors() -> list[dict[str, Any]]:
+    rows = load_connectors()
+    extra = app_data_connectors(rows)
+    return rows + extra if extra else rows
+
+
 def save_connectors(rows: list[dict[str, Any]]) -> None:
     STORE.mkdir(parents=True, exist_ok=True)
     connections.save(rows, CONNECTORS, CONNECTORS_JSON, head={"schema": SCHEMA, "sku": SKU})
@@ -265,6 +317,7 @@ def public_connector(row: dict[str, Any]) -> dict[str, Any]:
         "starred": bool(row.get("starred")),
         "icon_file": row.get("icon_file") or "",
         "exists": connector_root(row) is not None,  # ARS-239: Cabinet Overview shows Folder / Missing
+        "appdata": bool(row.get("appdata")),
     }
 
 
@@ -371,7 +424,7 @@ def set_connector_icon(body: dict[str, Any]) -> dict[str, Any]:
 
 def find_connector(cid: str) -> dict[str, Any] | None:
     cid = (cid or "").strip()
-    for row in load_connectors():
+    for row in effective_connectors():
         if row.get("id") == cid:
             return row
     return None
@@ -2345,7 +2398,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/health":
                 return self._json(200, {"ok": True, "sku": SKU, "service": "file-cabinet"})
             if path == "/api/connectors":
-                return self._json(200, {"ok": True, "connectors": [public_connector(r) for r in load_connectors()]})
+                return self._json(200, {"ok": True, "connectors": [public_connector(r) for r in effective_connectors()]})
             if path.startswith("/api/connector-icon/"):
                 name = path[len("/api/connector-icon/"):]
                 f = ICONS / name
@@ -2641,12 +2694,13 @@ def seed_rosewood_home() -> None:
     if CONNECTORS_JSON.with_name(CONNECTORS_JSON.name + ".migrated").exists():
         return
     try:
-        home = Path.home() / "Rosewood"
+        raw_my = os.environ.get("ROSEWOOD_MY_FILES_DIR", "").strip()
+        home = Path(raw_my).expanduser() if raw_my else (Path.home() / "Rosewood")
         home.mkdir(parents=True, exist_ok=True)
-        rows = [{"id": secrets.token_hex(4), "name": "Rosewood", "path": str(home.resolve()), "icon": ""}]
+        rows = [{"id": secrets.token_hex(4), "name": "My Files", "path": str(home.resolve()), "icon": "", "color": "#2B8F96"}]
         help_dir = bundled_help_dir()
         if help_dir is not None:
-            rows.append({"id": secrets.token_hex(4), "name": "Help", "path": str(help_dir), "icon": ""})
+            rows.append({"id": secrets.token_hex(4), "name": "Help", "path": str(help_dir), "icon": "", "color": "#DFB460"})
         with LOCK:
             if CONNECTORS.exists():
                 return
