@@ -2524,3 +2524,6 @@ body.pop #putBack.rw-return-btn { width: 28px !important; height: 28px !importan
 body.pop #putBack.rw-return-btn svg { width: 15px; height: 15px; }
 html:not([data-theme="DEX_DARK"]) #ctx button.is-danger,
 html:not([data-theme="DEX_DARK"]) body > [data-dsc-role="menu"] button.rw-menu-item.is-danger { color: #9E3B34 !important; }
+/* Primary CTA ink: light skins ship near-white ink on orange/brass (3.3-3.4:1); dark ink clears 4.5:1 */
+html:not([data-theme="DEX_DARK"]) .rw-canvas button.rw-btn-primary,
+html:not([data-theme="DEX_DARK"]) .rw-canvas button.rw-btn-primary span { color: #151310 !important; }
