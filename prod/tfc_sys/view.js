@@ -43,13 +43,13 @@
       img.setAttribute("data-hand", "image");
       img.setAttribute("data-hand-name", file.name || "image");
       if (file.path) img.setAttribute("data-hand-path", file.path);
-      img.title = "Drag onto the sheet or BIOS";
+      img.setAttribute("data-rw-tip", "Drag onto the sheet or BIOS");
       node.appendChild(img);
       return;
     }
     if (file.kind === "doc" && file.ext === ".pdf" && file.raw) {
       var frame = document.createElement("iframe");
-      frame.title = file.name || "document";
+      frame.setAttribute("aria-label", file.name || "document");
       frame.src = file.raw;
       node.appendChild(frame);
       return;

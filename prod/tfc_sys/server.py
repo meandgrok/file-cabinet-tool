@@ -2424,7 +2424,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/health":
                 return self._json(200, {"ok": True, "sku": SKU, "service": "file-cabinet"})
             if path == "/api/connectors":
-                return self._json(200, {"ok": True, "connectors": [public_connector(r) for r in effective_connectors()]})
+                return self._json(200, {"ok": True, "browse": sys.platform == "win32", "connectors": [public_connector(r) for r in effective_connectors()]})
             if path.startswith("/api/connector-icon/"):
                 name = path[len("/api/connector-icon/"):]
                 f = ICONS / name

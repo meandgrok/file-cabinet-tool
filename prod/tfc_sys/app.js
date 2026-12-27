@@ -23,10 +23,9 @@
   var cab = { open: false, rel: "", data: null, house: "io", dirty: false, base: null, stale: false, staleMsg: "", clashes: [] };
   var chan = ("BroadcastChannel" in window) ? new BroadcastChannel("cc.tfc") : null;
 
-  function say(msg, bad) {
-    statusEl.textContent = msg || "";
-    statusEl.classList.toggle("bad", !!bad);
-  }
+  var UI = window.RWUI;
+  function say(msg, bad) { UI.toast(msg, bad); }
+  function settle() { UI.settleToast(); }
 
   function api(path, opts) {
     return fetch(path, opts || {}).then(function (r) {
@@ -207,9 +206,14 @@
     histPaint();
   }
   function histPaint() {
-    app.querySelectorAll(".navhist [data-nav]").forEach(function (b) {
+    app.querySelectorAll(".navhist [data-nav], .rw-hist [data-nav]").forEach(function (b) {
       var dir = b.getAttribute("data-nav");
-      b.disabled = !nv || (dir === "back" ? !nv.canBack() : !nv.canFwd());
+      var off = !nv || (dir === "back" ? !nv.canBack() : !nv.canFwd());
+      if (b.classList.contains("rw-hist-btn")) b.hidden = off;
+      else b.disabled = off;
+    });
+    app.querySelectorAll(".rw-hist").forEach(function (h) {
+      h.hidden = !h.querySelector("[data-nav]:not([hidden])");
     });
   }
 
@@ -306,6 +310,9 @@
       if (state.cid !== cid || state.rel !== rel) { if (done) done(false); return; }
       if (!j.ok) { if (done) done(false); return; }
       state.entries = j.entries || [];
+      state.entriesKey = treeKey(cid, rel);
+      state.writable = j.writable !== false;
+      state.readonly = j.readonly || "";
       if (sel) {
         var hit = null;
         for (var n = 0; n < state.entries.length; n++) {
@@ -440,13 +447,30 @@
     closeRwMenu();
   }, true);
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && rwOpenMenuEl) { e.stopPropagation(); closeRwMenu(); }
-  });
+    if (!rwOpenMenuEl) return;
+    if (e.key === "Escape") {
+      e.preventDefault(); e.stopPropagation();
+      var back = rwOpenMenuBtn;
+      closeRwMenu();
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+      return;
+    }
+    UI.menuKeys(e, rwOpenMenuEl);
+  }, true);
 
   function openRwMenu(anchorBtn, items, label) {
     if (rwOpenMenuBtn === anchorBtn && rwOpenMenuEl) { closeRwMenu(); return; }
     closeRwMenu();
+    closeCtx();
     hideRwTip();
+    var list = [];
+    items.forEach(function (it) {
+      if (!it || it.disabled || it.hidden) return;
+      if (it.sep && (!list.length || list[list.length - 1].sep)) return;
+      list.push(it);
+    });
+    while (list.length && list[list.length - 1].sep) list.pop();
+    if (!list.length) return;
     rwOpenMenuBtn = anchorBtn;
     anchorBtn.setAttribute("aria-expanded", "true");
     var rect = anchorBtn.getBoundingClientRect();
@@ -454,17 +478,23 @@
     menu.setAttribute("data-dsc-role", "menu");
     menu.setAttribute("role", "menu");
     if (label) menu.setAttribute("aria-label", label);
-    items.forEach(function (it) {
+    list.forEach(function (it) {
       if (it.sep) {
         var sep = el("div", "rw-menu-sep");
+        sep.setAttribute("role", "separator");
         menu.appendChild(sep);
         return;
       }
-      var b = el("button", "rw-menu-item", it.label);
+      var b = el("button", "rw-menu-item");
       b.type = "button";
       b.setAttribute("role", "menuitem");
-      if (it.disabled) b.disabled = true;
       if (it.danger) b.classList.add("is-danger");
+      if (it.lg) b.classList.add("is-special");
+      if (it.on) b.classList.add("is-selected");
+      var icon = it.icon ? svgIco(it.icon) : null;
+      if (icon) { icon.classList.add("rw-menu-ico"); b.appendChild(icon); }
+      b.appendChild(el("span", "rw-menu-lab", it.label));
+      if (it.keys) b.appendChild(el("kbd", "rw-kbd rw-menu-kbd", it.keys));
       b.addEventListener("click", function (ev) {
         ev.stopPropagation();
         closeRwMenu();
@@ -475,12 +505,17 @@
     document.body.appendChild(menu);
     var mw = menu.offsetWidth || 200;
     var mh = menu.offsetHeight || 160;
-    var left = Math.min(window.innerWidth - mw - 10, Math.max(8, rect.right - mw));
+    var want = anchorBtn.closest(".rw-rail") ? rect.left : rect.right - mw;
+    var left = Math.min(window.innerWidth - mw - 10, Math.max(8, want));
     var top = rect.bottom + 6;
     if (top + mh > window.innerHeight - 10) top = Math.max(8, rect.top - mh - 6);
     menu.style.left = left + "px";
     menu.style.top = top + "px";
     rwOpenMenuEl = menu;
+    var kb = false;
+    try { kb = anchorBtn.matches(":focus-visible"); } catch (e) {}
+    var first = menu.querySelector("button");
+    if (kb && first) first.focus({ preventScroll: true });
   }
 
   function placeDotColor(c, idx) {
@@ -508,6 +543,7 @@
 
   function render() {
     closeRwMenu();
+    hideRwTip();
     app.innerHTML = "";
     if (state.cid && !current()) {
       state.cid = "";
@@ -761,6 +797,8 @@
   }
   function openModal(node) {
     if (!node) return;
+    hideRwTip();
+    closeRwMenu();
     if (node.tagName === "DIALOG" && typeof node.showModal === "function") {
       if (!node.open) node.showModal();
     }
@@ -806,7 +844,7 @@
     var m = $("#ctx");
     if (m) m.hidden = true;
     state.ctx = null;
-    var marked = app.querySelectorAll(".row.is-ctx");
+    var marked = app.querySelectorAll(".is-ctx");
     for (var i = 0; i < marked.length; i++) marked[i].classList.remove("is-ctx");
   }
 
@@ -825,6 +863,7 @@
 
   function openCtx(kind, rel, title, at, row) {
     closeCtx();
+    closeRwMenu();
     var m = $("#ctx");
     var T = window.TFCCtx;
     if (!m || !T) return;
@@ -836,6 +875,7 @@
     var btns = m.querySelectorAll("button, .ctx-sep");
     for (var i = 0; i < btns.length; i++) btns[i].parentNode.removeChild(btns[i]);
     var list = (state.writable === false) ? [] : T.items(kind, { pack: !!(row && row.getAttribute("data-pack") === "1"), word: state.stillWord || "" });
+    if (!list.length) { closeCtx(); return; }
     list.forEach(function (rowAct) {
       var b = document.createElement("button");
       b.type = "button";
@@ -867,6 +907,7 @@
       $("#tfcaskerr").textContent = "";
       $("#tfcaskin").value = opts.value || "";
       $("#tfcaskok").textContent = opts.ok || "OK";
+      $("#tfcaskin").maxLength = opts.max || 120;
       openModal($("#tfcask"));
       try { $("#tfcaskin").focus(); $("#tfcaskin").select(); } catch (err) {}
     });
@@ -931,6 +972,7 @@
   }
   function showRoseCtx(where, items, at, mark) {
     closeCtx();
+    closeRwMenu();
     var m = $("#ctx");
     var T = window.TFCCtx;
     if (!m || !T) return;
@@ -972,14 +1014,16 @@
       span.className = "ctx-lab";
       span.textContent = it.label;
       b.appendChild(span);
+      if (it.keys) b.appendChild(el("kbd", "rw-kbd rw-menu-kbd", it.keys));
       m.appendChild(b);
       shown++;
     });
     while (m.lastElementChild && m.lastElementChild.classList && m.lastElementChild.classList.contains("ctx-sep")) m.removeChild(m.lastElementChild);
+    if (!shown) { closeCtx(); return; }
     hideRwTip();
     placeMenu(at);
     var first = m.querySelector("button");
-    if (first) first.focus();
+    if (first) first.focus({ preventScroll: true });
   }
 
   function fileMenuItems(cid, rel, name, kind, opts) {
@@ -1007,15 +1051,15 @@
         guardLeave("", function () {
           if (cid !== state.cid) state.cid = cid;
           state.rel = parentRel(rel);
+          whenOpen(rel, function () { if (canConvert()) convertMd(); });
           loadList(rel);
-          setTimeout(function () { if (canConvert()) convertMd(); }, 300);
         });
       } });
     }
     if (opts.pack && writable) {
       top.push({ label: "Convert to Rose image", icon: "convert-rose", lg: true, run: function () { guardLeave("", function () { packPicture(rel); }); } });
     }
-    top.push({ label: "Pop", icon: "pop", run: function () {
+    if (!isDxe({ name: name })) top.push({ label: "Pop", icon: "pop", run: function () {
       var prev = state.cid;
       state.cid = cid;
       popFile(rel, name);
@@ -1030,14 +1074,25 @@
         sel();
       });
     } });
-    if (isMdName(name) || /\.rosedoc$/i.test(name)) {
+    if (/\.rosedoc$/i.test(name) && canOpenRose()) {
+      items.push({ label: "Open in roseDOC", icon: "convert-rose", lg: true, run: function () {
+        guardLeave("", function () {
+          state.searchStatus = "";
+          if (cid !== state.cid) state.cid = cid;
+          state.rel = parentRel(rel);
+          whenOpen(rel, function () { editInMed(); });
+          loadList(rel);
+        });
+      } });
+    }
+    if ((isMdName(name) || /\.rosedoc$/i.test(name)) && writable) {
       items.push({ label: "Quick Edit", icon: "edit", run: function () {
         guardLeave("", function () {
           state.searchStatus = "";
           if (cid !== state.cid) state.cid = cid;
           state.rel = parentRel(rel);
+          whenOpen(rel, function () { state.mdMode = "edit"; render(); focusEditor(); });
           loadList(rel);
-          setTimeout(function () { state.mdMode = "edit"; render(); }, 250);
         });
       } });
     }
@@ -1068,9 +1123,10 @@
     var items = [];
     items.push({ label: "Open", icon: "open", run: function () { enter(c.id); } });
     if (!c.appdata) {
-      items.push({ label: "Edit connector", icon: "connections", run: function () { openAdd(c); } });
+      items.push({ label: "Edit connector", icon: "edit", run: function () { openAdd(c); } });
     }
-    items.push({ label: "Manage connections", icon: "connections", run: function () { openAdd(); } });
+    if (state.cid) items.push({ label: "Manage connections", icon: "connections", run: function () { openConnections(); } });
+    else items.push({ label: "Add connector", icon: "plus", run: function () { openAdd(); } });
     items.push({ label: "Copy path", icon: "copy-path", run: function () { copyPathSay(c.id, ""); } });
     if (!c.appdata) {
       items.push({ label: c.starred ? "Unpin place" : "Pin to top", icon: "pin", run: function () { toggleStar(c); } });
@@ -1086,7 +1142,7 @@
     if (e.target && e.target.closest && e.target.closest("#ctx, dialog")) return;
     if (isTextTarget(e.target)) return; // cc.spl: the folder name box keeps the shared text menu (spelling)
     if (e.preventDefault) e.preventDefault();
-    var treeRow = e.target && e.target.closest && e.target.closest(".rw-tree-item");
+    var treeRow = e.target && e.target.closest && e.target.closest(".rw-tree-item, .rw-folder-row");
     if (treeRow) {
       var trel = treeRow.getAttribute("data-rel") || "";
       var tname = treeRow.getAttribute("data-name") || trel.split("/").pop();
@@ -1118,21 +1174,24 @@
   }
 
   function createAt(act, parent, thenEnter) {
-    var file = act === "new-file";
+    var rose = act === "new-rosedoc";
+    var file = act === "new-file" || rose;
     return askName({
-      title: file ? "New file" : "New folder",
+      title: rose ? "New roseDOC" : file ? "New file" : "New folder",
       where: parent || ((current() && current().name) || ""),
-      label: file ? "File name" : "Folder name",
-      hint: file ? "A name like notes.md, or idea.rosedoc for a rosedoc." : "Spaces become hyphens.",
+      label: rose ? "Document name" : file ? "File name" : "Folder name",
+      hint: rose ? "Saved as a .rosedoc in this folder." : file ? "A name like notes.md, or idea.rosedoc for a roseDOC." : "Spaces become hyphens.",
       ok: "Create"
     }).then(function (name) {
       if (!name) return;
       name = String(name).trim();
       if (!name) return;
+      if (rose && !/\.rosedoc$/i.test(name)) name += ".rosedoc";
       var path = (file ? "/api/new-file?c=" : "/api/new-folder?c=") + encodeURIComponent(state.cid) + "&p=" + encodeURIComponent(parent || "");
       return postJson(path, { name: name }).then(function (j) {
         if (!j.ok) { say(j.error || (file ? "could not make that file" : "could not make that folder"), true); return; }
-        say((file ? "New file " : "New folder ") + j.name);
+        say((rose ? "New roseDOC " : file ? "New file " : "New folder ") + j.name);
+        invalidateTree(state.cid);
         if (thenEnter && parent) {
           state.rel = parent;
           writePlace();
@@ -1159,6 +1218,7 @@
         if (!j.ok) { say(j.error || "could not rename that", true); return; }
         if (j.rel) rewritePrefix(rel, j.rel);
         say(folder ? ("Renamed folder to " + j.name) : "Renamed");
+        invalidateTree(state.cid);
         writePlace();
         loadList(state.selected);
       });
@@ -1189,7 +1249,7 @@
     if (!box || !mv) return;
     var here = mv.to || "";
     if (crumb) crumb.textContent = here || ((current() && current().name) || "top");
-    if (up) up.disabled = !here;
+    if (up) up.hidden = !here;
     box.textContent = "";
     if (!j || !j.ok) {
       box.appendChild(el("p", "empty", (j && j.error) || "could not list that folder"));
@@ -1217,7 +1277,7 @@
       box.appendChild(b);
     });
     var ok = $("#tfcmoveok");
-    if (ok) ok.disabled = !moveHereOk(here);
+    if (ok) ok.hidden = !moveHereOk(here);
   }
 
   function browseMove(to) {
@@ -1250,6 +1310,7 @@
       closeMove();
       if (j.rel) rewritePrefix(mv.rel, j.rel);
       say("Moved " + (j.name || mv.title));
+      invalidateTree(state.cid);
       writePlace();
       loadList(state.selected);
     }).catch(function () { $("#tfcmoveerr").textContent = "the cabinet did not answer"; });
@@ -1272,6 +1333,7 @@
       if (!j.ok) { say(j.error || "could not move that to the trash", true); return; }
       leaveGone(ask.rel);
       say("Moved to trash");
+      invalidateTree(state.cid);
       writePlace();
       loadList();
     }).catch(function () { say("the cabinet did not answer", true); });
@@ -1348,23 +1410,30 @@
     if (preview && state.selected && state.file) {
       e.preventDefault();
       var fname = state.file.name || state.selected.split("/").pop();
+      var dxe = !!state.file.dxe;
+      var canW = state.writable !== false && !dxe;
       var items = [];
-      if (state.file && (isMdName(fname) || isRose())) {
-        items.push({ label: state.mdMode === "edit" ? "Preview" : "Quick Edit", icon: "edit", run: function () {
-          state.mdMode = state.mdMode === "edit" ? "preview" : "edit";
+      if (canW && window.TFCMd.isMd(state.file) && !state.file.note) {
+        var editing = state.mdMode === "edit";
+        items.push({ label: editing ? "Preview" : "Quick Edit", icon: editing ? "preview" : "edit", keys: editing ? "" : "E", run: function () {
+          state.mdMode = editing ? "preview" : "edit";
           render();
+          if (!editing) focusEditor();
         } });
       }
-      var ptop = [];
-      if (canConvert()) ptop.push({ label: "Convert to roseDOC", icon: "convert-rose", lg: true, run: function () { convertMd(); } });
-      if (canPack()) ptop.push({ label: "Convert to Rose image", icon: "convert-rose", lg: true, run: function () { packPicture(state.selected); } });
-      ptop.push({ label: "Pop", icon: "pop", run: function () { popFile(state.selected, fname); } });
-      items.push.apply(items, ptop);
+      if (!dxe && isRose() && canOpenRose()) items.push({ label: "Open in roseDOC", icon: "convert-rose", lg: true, keys: "O", run: function () { editInMed(); } });
+      if (!dxe) items.push({ label: "Pop", icon: "pop", keys: "P", run: function () { popFile(state.selected, fname); } });
+      if (canW && canConvert()) items.push({ label: "Convert to roseDOC", icon: "convert-rose", lg: true, run: function () { convertMd(); } });
+      if (canW && canPack()) items.push({ label: "Convert to Rose image", icon: "convert-rose", lg: true, run: function () { packPicture(state.selected); } });
       items.push({ sep: true });
-      items.push({ label: "Copy path", icon: "copy-path", run: function () { copyPathSay(state.cid, state.selected); } });
-      if (isPackage()) items.push({ label: "Cabinet data", icon: "cabinet-data", run: function () { toggleCab(); } });
-      if (state.writable !== false) items.push({ label: "Rename", icon: "rename", run: function () { state.naming = true; render(); } });
+      if (isPackage()) items.push({ label: cab.open ? "Hide cabinet data" : "Cabinet data", icon: "cabinet-data", keys: "I", run: function () { toggleCab(); } });
+      if (canW) items.push({ label: "Rename", icon: "rename", keys: "F2", run: function () { state.naming = true; render(); } });
+      items.push({ label: "Copy path", icon: "copy-path", keys: "C", run: function () { copyPathSay(state.cid, state.selected); } });
       showRoseCtx(fname, items, e, null);
+      return;
+    }
+    if (preview && state.cid && current() && !(e.target.closest && e.target.closest(".rw-folder-list"))) {
+      onFilesContext(e);
     }
   }, true);
 
@@ -1385,14 +1454,20 @@
       closeCtx();
     });
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") closeCtx();
-    });
+      var m = $("#ctx");
+      if (!m || m.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeCtx(); return; }
+      UI.menuKeys(e, m);
+    }, true);
+    window.DSC_ASK = function (title, label) {
+      return askName({ title: title, label: label, ok: "Install", max: 1024 }).then(function (v) { return v || ""; });
+    };
     var ask = $("#tfcask");
     if (ask) {
       $("#tfcaskcancel").addEventListener("click", function () { finishName(null); });
       $("#tfcaskok").addEventListener("click", function () { finishName($("#tfcaskin").value); });
       ask.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") { e.preventDefault(); finishName($("#tfcaskin").value); }
+        if (e.key === "Enter" && e.target !== $("#tfcaskcancel")) { e.preventDefault(); finishName($("#tfcaskin").value); }
       });
       ask.addEventListener("close", function () { if (state.nameAsk) finishName(null); });
     }
@@ -1429,6 +1504,22 @@
   }
   function renderHome() { return renderOption1(); }
 
+  function stopSearch() {
+    searchSeq += 1;
+    if (searchAbort) searchAbort.abort();
+    searchAbort = null;
+    state.searchError = "";
+  }
+  function clearSearch() {
+    stopSearch();
+    state.searchQ = "";
+    state.searchStatus = "";
+    state.searchHits = [];
+    state.searchTerms = [];
+    state.searchExpanded = false;
+    render();
+  }
+
   function renderRailSearch() {
     var box = el("div", "rw-rail-search-wrap" + (state.searchExpanded || state.searchStatus ? " is-expanded" : ""));
     var pill = el("form", "rw-rail-search cab-search");
@@ -1439,15 +1530,24 @@
     input.placeholder = "Search\u2026";
     input.value = state.searchQ || "";
     input.setAttribute("aria-label", "Search files");
+    input.setAttribute("aria-keyshortcuts", "Control+K");
     input.addEventListener("focus", function () {
       if (!state.searchExpanded) {
         state.searchExpanded = true;
         box.classList.add("is-expanded");
       }
     });
+    input.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (state.searchQ || state.searchStatus) clearSearch();
+      else { state.searchExpanded = false; input.blur(); box.classList.remove("is-expanded"); }
+    });
     input.addEventListener("input", function () {
       state.searchQ = input.value;
       if (!input.value.trim() && state.searchStatus) {
+        stopSearch();
         state.searchStatus = "";
         state.searchHits = [];
         state.searchTerms = [];
@@ -1460,14 +1560,7 @@
       clr.type = "button";
       clr.setAttribute("data-rw-tip", "Clear search");
       clr.setAttribute("aria-label", "Clear search");
-      clr.addEventListener("click", function () {
-        state.searchQ = "";
-        state.searchStatus = "";
-        state.searchHits = [];
-        state.searchTerms = [];
-        state.searchExpanded = false;
-        render();
-      });
+      clr.addEventListener("click", clearSearch);
       pill.appendChild(clr);
     }
     pill.addEventListener("submit", function (ev) {
@@ -1475,6 +1568,7 @@
       state.searchQ = input.value;
       state.searchExpanded = true;
       if (!state.searchQ.trim()) {
+        stopSearch();
         state.searchStatus = "";
         state.searchHits = [];
         render();
@@ -1489,28 +1583,35 @@
   function renderRailSearchResults() {
     var wrap = el("div", "rw-search-panel");
     var bar = el("div", "rw-search-meta");
-    var sel = document.createElement("select");
-    sel.className = "rw-search-scope";
-    sel.setAttribute("aria-label", "Search scope");
-    var optAll = el("option", "", "All places");
-    optAll.value = "all";
-    sel.appendChild(optAll);
-    if (state.cid && current()) {
-      var optOne = el("option", "", current().name);
-      optOne.value = state.cid;
-      sel.appendChild(optOne);
+    var here = state.cid && current();
+    if (here) {
+      var scope = searchScopeValue();
+      var sel = el("button", "rw-search-scope");
+      sel.type = "button";
+      sel.setAttribute("aria-haspopup", "menu");
+      sel.setAttribute("aria-expanded", "false");
+      sel.setAttribute("aria-label", "Search scope");
+      sel.appendChild(el("span", "", scope === "connector" ? here.name : "All places"));
+      sel.insertAdjacentHTML("beforeend", iconSvg("chevron", 12));
+      var pick = function (v) {
+        state.searchScope = v;
+        if (state.searchQ && state.searchQ.trim()) runSearch();
+        else render();
+      };
+      sel.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        openRwMenu(sel, [
+          { label: "All places", icon: scope === "all" ? "check" : "all", on: scope === "all", run: function () { pick("all"); } },
+          { label: here.name, icon: scope === "connector" ? "check" : "folder", on: scope === "connector", run: function () { pick("connector"); } }
+        ], "Search scope");
+      });
+      bar.appendChild(sel);
+      wrap.appendChild(bar);
     }
-    sel.value = searchScopeValue();
-    sel.addEventListener("change", function () {
-      state.searchScope = sel.value;
-      if (state.searchQ && state.searchQ.trim()) runSearch();
-    });
-    bar.appendChild(sel);
-    wrap.appendChild(bar);
     if (state.searchStatus === "working") {
       wrap.appendChild(el("p", "rw-search-msg", "Searching\u2026"));
-    } else if (state.searchErr) {
-      wrap.appendChild(el("p", "rw-search-msg", state.searchErr));
+    } else if (state.searchError) {
+      wrap.appendChild(el("p", "rw-search-msg", state.searchError));
     } else if (!(state.searchHits && state.searchHits.length)) {
       wrap.appendChild(el("p", "rw-search-msg", "No matches."));
     } else {
@@ -1522,6 +1623,7 @@
         b.setAttribute("data-hit-rel", hit.rel || "");
         b.setAttribute("data-hit-name", hit.name || hit.rel || "");
         b.setAttribute("data-hit-kind", hit.kind || "file");
+        b.setAttribute("data-rw-tip", copyPathOf(hit.c || state.cid, hit.rel || ""));
         var nm = el("span", "rw-hit-name", hit.name || hit.rel);
         var pl = el("span", "rw-hit-place", hit.connector || "");
         b.appendChild(nm);
@@ -1546,137 +1648,100 @@
     "copy-path": '<rect x="8.5" y="3.5" width="12" height="12" rx="2"/><path d="M15.5 18.5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2"/><path d="m12.6 11.4 3.8-3.8"/>',
     "cabinet-data": '<rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="M4.5 12h15"/><path d="M10 7.75h4M10 16.25h4"/>',
     overflow: '<circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
-    back: '<path d="M10 3.5L5.5 8l4.5 4.5"/>',
-    forward: '<path d="M6 3.5L10.5 8 6 12.5"/>',
-    rail: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/>',
-    connections: '<circle cx="5" cy="5" r="2"/><circle cx="11" cy="11" r="2"/><path d="M6.5 6.5l3 3"/>'
+    back: '<path d="m14.5 6-6 6 6 6"/>',
+    forward: '<path d="m9.5 6 6 6-6 6"/>',
+    rail: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+    connections: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chevron: '<path d="m6 9.5 6 6 6-6"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'
   };
-  var RW_KIT = { edit: 1, save: 1, pop: 1, ret: 1, "convert-rose": 1, rename: 1, "copy-path": 1, "cabinet-data": 1, overflow: 1 };
+  var RW_KIT = {};
+  Object.keys(RW_ICONS).forEach(function (k) { RW_KIT[k] = 1; });
   function iconSvg(name, size) {
     var inner = RW_ICONS[name] || "";
     var kit = !!RW_KIT[name];
     var px = size || (kit ? 18 : 15);
     return '<svg class="rw-ico rw-ic rw-ico-' + name + '" viewBox="' + (kit ? "0 0 24 24" : "0 0 16 16") + '" width="' + px + '" height="' + px + '" fill="none" stroke="currentColor" stroke-width="' + (kit ? "2" : "1.4") + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + inner + "</svg>";
   }
-  function iconButton(cls, icon, label, title) {
+  function iconButton(cls, icon, label, title, keys) {
     var b = el("button", cls);
     b.type = "button";
     b.setAttribute("data-rw-icon", icon);
     var tip = title || label || icon;
     b.setAttribute("data-rw-tip", tip);
     b.setAttribute("aria-label", tip);
+    if (keys) b.setAttribute("data-rw-keys", keys);
     b.innerHTML = iconSvg(icon);
     if (label) b.appendChild(el("span", "rw-ico-label", label));
     return b;
   }
 
-  var rwTipEl = null;
-  function hideRwTip() { if (rwTipEl) rwTipEl.classList.remove("is-on"); }
-  function showRwTip(node) {
-    var text = node.getAttribute("data-rw-tip");
-    if (!text) return;
-    if (!rwTipEl) {
-      rwTipEl = document.createElement("div");
-      rwTipEl.className = "rw-tip";
-      rwTipEl.setAttribute("role", "tooltip");
-      document.body.appendChild(rwTipEl);
-    }
-    rwTipEl.textContent = text;
-    rwTipEl.classList.add("is-on");
-    var r = node.getBoundingClientRect();
-    var tw = rwTipEl.offsetWidth, th = rwTipEl.offsetHeight;
-    var left = r.left + r.width / 2 - tw / 2;
-    var top = r.bottom + 7;
-    if (top + th > window.innerHeight - 6) top = r.top - th - 7;
-    left = Math.max(6, Math.min(left, window.innerWidth - tw - 6));
-    top = Math.max(6, Math.min(top, window.innerHeight - th - 6));
-    rwTipEl.style.left = Math.round(left) + "px";
-    rwTipEl.style.top = Math.round(top) + "px";
-  }
-  document.addEventListener("pointerover", function (ev) {
-    var n = ev.target && ev.target.closest && ev.target.closest("[data-rw-tip]");
-    if (n) showRwTip(n); else hideRwTip();
-  });
-  function rwMenuOpen() {
-    var ctx = document.getElementById("ctx");
-    if (ctx && !ctx.hidden) return true;
-    if (document.querySelector('body > [data-dsc-role="menu"]:not([hidden])')) return true;
-    if (document.querySelector(".rw-dialog-back, dialog[open]")) return true;
-    return false;
-  }
-  document.addEventListener("focusin", function (ev) {
-    if (rwMenuOpen()) { hideRwTip(); return; }
-    var n = ev.target && ev.target.closest && ev.target.closest("[data-rw-tip]");
-    if (n) showRwTip(n); else hideRwTip();
-  });
-  document.addEventListener("pointerdown", hideRwTip, true);
-  document.addEventListener("click", hideRwTip, true);
-  document.addEventListener("contextmenu", hideRwTip, true);
-  document.addEventListener("scroll", hideRwTip, true);
-  window.addEventListener("blur", hideRwTip);
-
+  function hideRwTip() { UI.hideTip(); }
   function rwConfirm(message, opts) {
     opts = opts || {};
-    return new Promise(function (resolve) {
-      var back = document.createElement("div");
-      back.className = "rw-dialog-back";
-      var box = document.createElement("div");
-      box.className = "rw-dialog";
-      box.setAttribute("role", "dialog");
-      box.setAttribute("aria-modal", "true");
-      var msg = document.createElement("p");
-      msg.className = "rw-dialog-msg";
-      msg.textContent = message;
-      var row = document.createElement("div");
-      row.className = "rw-dialog-actions";
-      var cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.className = "rw-dialog-cancel";
-      cancel.textContent = opts.cancel || "Cancel";
-      var ok = document.createElement("button");
-      ok.type = "button";
-      ok.className = "rw-dialog-ok" + (opts.danger ? " is-danger" : "");
-      ok.textContent = opts.ok || "OK";
-      row.appendChild(cancel);
-      row.appendChild(ok);
-      box.appendChild(msg);
-      box.appendChild(row);
-      back.appendChild(box);
-      document.body.appendChild(back);
-      function done(v) {
-        back.remove();
-        document.removeEventListener("keydown", onKey, true);
-        resolve(v);
-      }
-      function onKey(ev) {
-        if (ev.key === "Escape") { ev.preventDefault(); done(false); }
-        if (ev.key === "Enter") { ev.preventDefault(); done(true); }
-      }
-      cancel.addEventListener("click", function () { done(false); });
-      ok.addEventListener("click", function () { done(true); });
-      back.addEventListener("click", function (ev) { if (ev.target === back) done(false); });
-      document.addEventListener("keydown", onKey, true);
-      ok.focus();
+    closeRwMenu();
+    return UI.modal({ title: opts.title, message: message, ok: opts.ok, cancel: opts.cancel, danger: opts.danger });
+  }
+  function primaryButton(icon, label, tip, keys) {
+    var b = el("button", "rw-btn-primary");
+    b.type = "button";
+    b.innerHTML = iconSvg(icon, 15);
+    b.appendChild(el("span", "", label));
+    if (tip) b.setAttribute("data-rw-tip", tip);
+    if (keys) b.setAttribute("data-rw-keys", keys);
+    return b;
+  }
+  function focusEditor() {
+    var area = app.querySelector("textarea.editor");
+    if (area) area.focus({ preventScroll: true });
+  }
+  var pendingOpen = null;
+  function whenOpen(rel, fn) { pendingOpen = { rel: rel, fn: fn, at: Date.now() }; }
+
+  var SHORTCUTS = [
+    ["Search", "Ctrl K"], ["Show or hide the rail", "Ctrl B"], ["Quick Edit", "E"], ["Save", "Ctrl S"],
+    ["Pop onto desk", "P"], ["Rename", "F2"], ["New file or folder", "N"], ["Cabinet data", "I"],
+    ["Copy path", "C"], ["Up one folder", "Alt \u2191"], ["Back and forward", "Alt \u2190 \u2192"],
+    ["Previous or next item", "\u2191 \u2193"], ["Close", "Esc"], ["Keyboard shortcuts", "?"]
+  ];
+  function shortcutList() {
+    return canOpenRose() ? SHORTCUTS.slice(0, 5).concat([["Open in roseDOC", "O"]], SHORTCUTS.slice(5)) : SHORTCUTS;
+  }
+  function showShortcuts() {
+    var list = el("div", "rw-keys-list");
+    shortcutList().forEach(function (s) {
+      var row = el("div", "rw-keys-row");
+      row.appendChild(el("span", "", s[0]));
+      row.appendChild(el("kbd", "rw-kbd", s[1]));
+      list.appendChild(row);
     });
+    closeRwMenu();
+    UI.modal({ title: "Keyboard shortcuts", body: list, ok: "Done", single: true, cls: "rw-keys" });
   }
 
   // Full connector tree: every level along the open path stays listed, so sibling
   // folders and files never disappear when a subfolder is opened.
   var treeCache = {};
   var treePending = {};
+  var treeGen = 0;
   function treeKey(cid, rel) { return cid + "\n" + (rel || ""); }
   function ensureTreeLevel(cid, rel) {
     var k = treeKey(cid, rel);
     if (treeCache[k] || treePending[k]) return;
+    var gen = treeGen;
     treePending[k] = true;
     api("/api/list?c=" + encodeURIComponent(cid) + "&p=" + encodeURIComponent(rel || "")).then(function (j) {
+      if (gen !== treeGen) return;
       delete treePending[k];
       if (!j || !j.ok) return;
       treeCache[k] = j.entries || [];
       if (state.cid === cid) render();
-    }).catch(function () { delete treePending[k]; });
+    }).catch(function () { if (gen === treeGen) delete treePending[k]; });
   }
   function invalidateTree(cid) {
+    treeGen += 1;
+    treePending = {};
     Object.keys(treeCache).forEach(function (k) { if (!cid || k.indexOf(cid + "\n") === 0) delete treeCache[k]; });
   }
   function openAncestors(rel) {
@@ -1687,9 +1752,9 @@
     return out;
   }
   function renderTreeLevel(tree, c, rel, depth, open) {
-    var entries = (rel === (state.rel || "")) ? state.entries : treeCache[treeKey(c.id, rel)];
+    var here = rel === (state.rel || "") && state.entriesKey === treeKey(c.id, rel);
+    var entries = here ? state.entries : treeCache[treeKey(c.id, rel)];
     if (!entries) { ensureTreeLevel(c.id, rel); return; }
-    if (rel === (state.rel || "")) treeCache[treeKey(c.id, rel)] = entries;
     var indent = 18 + depth * 14;
     if (!entries.length) {
       var emp = el("p", "rw-tree-empty", "Empty folder");
@@ -1709,6 +1774,8 @@
       tr.setAttribute("data-kind", e.kind);
       if (e.pack) tr.setAttribute("data-pack", "1");
       tr.setAttribute("data-rw-tip", e.name);
+      tr.setAttribute("data-rw-tip-clip", ".rw-tree-label");
+      tr.setAttribute("data-rw-tip-side", "right");
       if (isDir) {
         var expanded = !!open[e.rel];
         tr.setAttribute("aria-expanded", expanded ? "true" : "false");
@@ -1726,15 +1793,14 @@
         tr.setAttribute("data-hand-url", "/api/carry?c=" + encodeURIComponent(c.id) + "&p=" + encodeURIComponent(e.rel));
       }
       tr.addEventListener("click", function () {
-        if (isDxe(e)) selectDxe(e.rel);
-        else if (isDir) enterFolder(e.rel);
+        if (isDxe(e) && rel === (state.rel || "")) selectDxe(e.rel);
+        else if (isDir) enterFolder(open[e.rel] ? parentRel(e.rel) : e.rel);
         else if (rel !== (state.rel || "")) {
           guardLeave("", function () {
             state.rel = rel;
             state.selected = "";
             state.file = null;
-            loadList();
-            setTimeout(function () { selectFile(e.rel); }, 0);
+            loadList(e.rel);
           });
         } else selectFile(e.rel);
       });
@@ -1752,7 +1818,8 @@
     if (state.listOpen === false) {
       rail.classList.add("is-strip");
       var stripTop = el("div", "rw-rail-strip");
-      var reopen = iconButton("rw-rail-toggle rw-rail-expand", "rail", "", "Show connectors");
+      var reopen = iconButton("rw-rail-toggle rw-rail-expand", "rail", "", "Show connectors", "Ctrl B");
+      reopen.setAttribute("data-rw-tip-side", "right");
       reopen.addEventListener("click", function () { state.listOpen = true; render(); });
       stripTop.appendChild(reopen);
       rail.appendChild(stripTop);
@@ -1762,21 +1829,30 @@
         d.type = "button";
         d.setAttribute("data-rw-tip", c.name);
         d.setAttribute("aria-label", c.name);
+        d.setAttribute("data-rw-tip-side", "right");
         d.setAttribute("data-cid", c.id);
         d.appendChild(sealFor(c, "rw-seal-sm"));
-        d.addEventListener("click", function () { if (c.id !== state.cid) enter(c.id); });
+        d.addEventListener("click", function () {
+          if (c.id !== state.cid) enter(c.id);
+          else guardLeave("", goHome);
+        });
         dots.appendChild(d);
       });
       rail.appendChild(dots);
+      if (connectionsToggleable()) {
+        var stripFoot = el("div", "rw-rail-strip rw-rail-strip-foot");
+        var manage = iconButton("rw-rail-toggle rw-rail-manage" + (state.cid ? "" : " is-on"), "connections", "", state.cid ? "Manage connections" : "Close connections");
+        manage.setAttribute("data-rw-tip-side", "right");
+        manage.setAttribute("aria-expanded", state.cid ? "false" : "true");
+        manage.addEventListener("click", toggleConnections);
+        stripFoot.appendChild(manage);
+        rail.appendChild(stripFoot);
+      }
       return rail;
     }
     var top = el("div", "rw-rail-top");
     top.appendChild(renderRailSearch());
-    var tog = el("button", "rw-rail-toggle");
-    tog.type = "button";
-    tog.setAttribute("data-rw-tip", "Collapse sidebar");
-    tog.setAttribute("aria-label", "Collapse sidebar");
-    tog.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" width="15" height="15"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg>';
+    var tog = iconButton("rw-rail-toggle", "rail", "", "Collapse sidebar", "Ctrl B");
     tog.addEventListener("click", function () {
       state.listOpen = false;
       render();
@@ -1803,6 +1879,8 @@
       var row = el("button", "rw-place-row" + (active && !state.selected && !state.rel ? " is-active" : (active ? " is-current-place" : "")));
       row.type = "button";
       row.setAttribute("data-rw-tip", c.path || c.name);
+      row.setAttribute("data-rw-tip-side", "right");
+      row.setAttribute("aria-expanded", active ? "true" : "false");
       row.setAttribute("data-cid", c.id);
       row.appendChild(sealFor(c));
       row.appendChild(el("span", "rw-place-name", c.name));
@@ -1814,7 +1892,9 @@
           guardLeave("", function () { enterFolder(""); });
         } else if (active && state.selected) {
           guardLeave("", function () { state.selected = ""; state.file = null; render(); });
-        } else if (!active) {
+        } else if (active) {
+          guardLeave("", goHome);
+        } else {
           enter(c.id);
         }
       });
@@ -1832,12 +1912,13 @@
     rail.appendChild(scroll);
 
     var foot = el("div", "rw-rail-foot");
-    var addBtn = el("button", "rw-rail-add");
+    var addBtn = el("button", "rw-rail-add" + (state.cid ? "" : " is-on"));
     addBtn.type = "button";
-    addBtn.setAttribute("data-rw-tip", "Manage connections");
+    addBtn.setAttribute("aria-expanded", state.cid ? "false" : "true");
+    if (!state.cid) addBtn.setAttribute("data-rw-tip", "Back to where you were");
     addBtn.innerHTML = iconSvg("connections", 14);
     addBtn.appendChild(el("span", "", "Manage connections"));
-    addBtn.addEventListener("click", function () { guardLeave("", goHome); });
+    addBtn.addEventListener("click", toggleConnections);
     foot.appendChild(addBtn);
     rail.appendChild(foot);
     return rail;
@@ -1877,14 +1958,38 @@
     return nav;
   }
 
+  /* Manage connections opens the overview and remembers the place it came from, so a second click goes back. */
+  var connectionsFrom = "";
+  function connectionsReturn() {
+    var known = function (id) { return state.connectors.some(function (x) { return x.id === id; }); };
+    if (connectionsFrom && known(connectionsFrom)) return connectionsFrom;
+    var places = readPlaces().places || {};
+    var list = sortedConnectors();
+    for (var i = 0; i < list.length; i++) if (places[list[i].id]) return list[i].id;
+    return "";
+  }
+  function connectionsToggleable() { return !!state.cid || !!connectionsReturn(); }
+  function openConnections() {
+    if (!state.cid) return;
+    guardLeave("", function () {
+      connectionsFrom = state.cid;
+      goHome();
+    });
+  }
+  function toggleConnections() {
+    if (state.cid) { openConnections(); return; }
+    var back = connectionsReturn();
+    if (back) { connectionsFrom = ""; enter(back); }
+  }
+
   function historyPair() {
     var box = el("span", "rw-hist");
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "History");
-    [["back", "Back (Alt+Left)"], ["forward", "Forward (Alt+Right)"]].forEach(function (spec) {
-      var b = iconButton("rw-hist-btn", spec[0], "", spec[1]);
+    [["back", "Back", "Alt \u2190"], ["forward", "Forward", "Alt \u2192"]].forEach(function (spec) {
+      var b = iconButton("rw-hist-btn", spec[0], "", spec[1], spec[2]);
       b.setAttribute("data-nav", spec[0]);
-      b.disabled = !nv || (spec[0] === "back" ? !nv.canBack() : !nv.canFwd());
+      b.hidden = !nv || (spec[0] === "back" ? !nv.canBack() : !nv.canFwd());
       b.addEventListener("click", function () { histGo(spec[0] === "back" ? -1 : 1); });
       box.appendChild(b);
     });
@@ -1899,8 +2004,8 @@
     head.appendChild(left);
     var acts = el("div", "rw-canvas-actions");
     acts.appendChild(historyPair());
-    var add = el("button", "rw-btn-primary", "+ Add connector");
-    add.type = "button";
+    var add = primaryButton("plus", "Add connector", "Connect a folder", "N");
+    add.classList.add("rw-act-new");
     add.addEventListener("click", function () { openAdd(); });
     acts.appendChild(add);
     head.appendChild(acts);
@@ -1908,7 +2013,7 @@
 
     var conns = sortedConnectors();
     if (!conns.length) {
-      canvas.appendChild(el("p", "rw-empty-note", "No connectors yet. Click + Add connector to connect a folder."));
+      canvas.appendChild(el("p", "rw-empty-note", "No connectors yet. Add a connector to bring a folder in."));
       return;
     }
     var list = el("div", "rw-overview-list");
@@ -1928,6 +2033,7 @@
       meta.appendChild(topLine);
       var pEl = el("span", "rw-overview-path", c.path);
       pEl.setAttribute("data-rw-tip", c.path);
+      pEl.setAttribute("data-rw-tip-clip", "self");
       meta.appendChild(pEl);
       main.appendChild(meta);
       main.addEventListener("click", function () { enter(c.id); });
@@ -1940,10 +2046,11 @@
         ov.addEventListener("click", function (ev) {
           ev.stopPropagation();
           openRwMenu(ov, [
-            { label: c.starred ? "Unpin place" : "Pin to top", run: function () { toggleStar(c); } },
-            { label: "Edit folder\u2026", run: function () { openAdd(c); } },
+            { label: c.starred ? "Unpin place" : "Pin to top", icon: "pin", run: function () { toggleStar(c); } },
+            { label: "Edit connector\u2026", icon: "edit", run: function () { openAdd(c); } },
+            { label: "Copy path", icon: "copy-path", run: function () { copyPathSay(c.id, ""); } },
             { sep: true },
-            { label: "Remove", run: function () { removeConnector(c); } }
+            { label: "Remove connector", icon: "trash", danger: true, run: function () { removeConnector(c); } }
           ], c.name + " actions");
         });
         card.appendChild(ov);
@@ -1963,47 +2070,57 @@
       left.appendChild(folderRenameField());
     } else {
       left.appendChild(el("h1", "rw-canvas-title", here));
-      left.appendChild(el("p", "rw-canvas-sub", fullPath(state.rel)));
+      var sub = el("p", "rw-canvas-sub", fullPath(state.rel));
+      sub.setAttribute("data-rw-tip", fullPath(state.rel));
+      sub.setAttribute("data-rw-tip-clip", "self");
+      left.appendChild(sub);
     }
     head.appendChild(left);
 
     var acts = el("div", "rw-canvas-actions");
     acts.appendChild(historyPair());
-    var newBtn = el("button", "rw-btn-primary", "+ New");
-    newBtn.type = "button";
-    newBtn.setAttribute("aria-haspopup", "menu");
-    newBtn.addEventListener("click", function (ev) {
-      ev.stopPropagation();
-      openRwMenu(newBtn, [
-        { label: "New file\u2026", run: function () { createAt("new-file", state.rel, true); } },
-        { label: "New rosedoc\u2026", run: function () { createAt("new-rosedoc", state.rel, true); } },
-        { label: "New folder\u2026", run: function () { createAt("new-folder", state.rel, true); } }
-      ], "New item");
-    });
-    acts.appendChild(newBtn);
+    var canW = state.writable !== false;
+    if (state.rel && canW) {
+      var fren = iconButton("rw-action-btn rw-act-rename", "rename", "", "Rename folder", "F2");
+      fren.addEventListener("click", function () {
+        guardLeave("", function () { state.folderNaming = true; render(); });
+      });
+      acts.appendChild(fren);
+    }
+    if (canW) {
+      var newBtn = primaryButton("plus", "New", "New file or folder", "N");
+      newBtn.classList.add("rw-act-new");
+      newBtn.setAttribute("aria-haspopup", "menu");
+      newBtn.setAttribute("aria-expanded", "false");
+      newBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        openRwMenu(newBtn, [
+          { label: "New file\u2026", icon: "filePlus", run: function () { createAt("new-file", state.rel, true); } },
+          { label: "New roseDOC\u2026", icon: "convert-rose", lg: true, run: function () { createAt("new-rosedoc", state.rel, true); } },
+          { label: "New folder\u2026", icon: "folderPlus", run: function () { createAt("new-folder", state.rel, true); } }
+        ], "New item");
+      });
+      acts.appendChild(newBtn);
+    } else {
+      var ro = el("span", "rw-badge-soft", "Read-only");
+      if (state.readonly) ro.setAttribute("data-rw-tip", state.readonly);
+      acts.appendChild(ro);
+    }
 
     var ov = iconButton("rw-overflow-btn", "overflow", "", "More actions");
-    ov.setAttribute("aria-label", "More actions");
     ov.setAttribute("aria-haspopup", "menu");
+    ov.setAttribute("aria-expanded", "false");
     ov.addEventListener("click", function (ev) {
       ev.stopPropagation();
-      var items = [];
-      if (state.rel) {
-        items.push({ label: "Rename folder", run: function () { guardLeave("", function () { state.folderNaming = true; render(); }); } });
-      }
-      items.push({
-        label: "Copy path",
-        run: function () {
-          var p = fullPath(state.rel);
-          if (p) copyText(p).then(function () { say("Copied " + p); }, function () { say("could not copy that path", true); });
-        }
-      });
+      var items = [{ label: "Copy path", icon: "copy-path", keys: "C", run: function () { copyPathSay(state.cid, state.rel); } }];
       if (!c.appdata) {
         items.push({ sep: true });
-        items.push({ label: c.starred ? "Unpin place" : "Pin place", run: function () { toggleStar(c); } });
-        items.push({ label: "Edit place\u2026", run: function () { openAdd(c); } });
-        items.push({ label: "Remove place", run: function () { removeConnector(c); } });
+        items.push({ label: c.starred ? "Unpin place" : "Pin place", icon: "pin", run: function () { toggleStar(c); } });
+        items.push({ label: "Edit connector\u2026", icon: "edit", run: function () { openAdd(c); } });
+        items.push({ label: "Remove connector", icon: "trash", danger: true, run: function () { removeConnector(c); } });
       }
+      items.push({ sep: true });
+      items.push({ label: "Keyboard shortcuts", icon: "keyboard", keys: "?", run: showShortcuts });
       openRwMenu(ov, items, "Folder actions");
     });
     acts.appendChild(ov);
@@ -2066,34 +2183,23 @@
     acts.appendChild(historyPair());
     var canWrite = state.writable !== false;
 
-    if ((canConvert() || canPack()) && !dxeOpen) {
-      var roseBtn = iconButton("rw-action-btn rw-action-btn--rose", "convert-rose", "", canPack() && !canConvert() ? "Convert to Rose image" : "Convert to roseDOC");
-      roseBtn.addEventListener("click", function () {
-        if (canConvert()) convertMd();
-        else packPicture(state.selected);
-      });
+    if (!dxeOpen && isRose() && canOpenRose()) {
+      var roseBtn = iconButton("rw-action-btn rw-action-btn--rose rw-act-rose", "convert-rose", "", "Open in roseDOC", "O");
+      roseBtn.addEventListener("click", function () { editInMed(); });
       acts.appendChild(roseBtn);
-      acts.appendChild(el("span", "rw-act-sep"));
     }
-
     if (!dxeOpen) {
-      var popBtn = iconButton("rw-action-btn rw-act-pop", "pop", "", "Pop onto desk");
+      var popBtn = iconButton("rw-action-btn rw-act-pop", "pop", "", "Pop onto desk", "P");
       popBtn.addEventListener("click", function () { popFile(state.selected, fname); });
       acts.appendChild(popBtn);
     }
     if (!dxeOpen && canWrite) {
-      var renBtn = iconButton("rw-action-btn rw-act-rename", "rename", "", "Rename");
+      var renBtn = iconButton("rw-action-btn rw-act-rename", "rename", "", "Rename", "F2");
       renBtn.addEventListener("click", function () { state.naming = true; render(); });
       acts.appendChild(renBtn);
     }
-    var copyBtn = iconButton("rw-action-btn rw-act-copy", "copy-path", "", "Copy path");
-    copyBtn.addEventListener("click", function () {
-      var pth = fullPath(state.selected);
-      if (pth) copyText(pth).then(function () { say("Copied " + pth); }, function () { say("could not copy that path", true); });
-    });
-    acts.appendChild(copyBtn);
     if (isPackage()) {
-      var cabBtn = iconButton("rw-action-btn rw-act-cabinets" + (cab.open ? " is-on" : ""), "cabinet-data", "", "Cabinet data");
+      var cabBtn = iconButton("rw-action-btn rw-act-cabinets" + (cab.open ? " is-on" : ""), "cabinet-data", "", cab.open ? "Hide cabinet data" : "Cabinet data", "I");
       cabBtn.setAttribute("aria-pressed", cab.open ? "true" : "false");
       cabBtn.addEventListener("click", function () { toggleCab(); });
       acts.appendChild(cabBtn);
@@ -2101,36 +2207,45 @@
 
     var ov = iconButton("rw-action-btn rw-overflow-btn", "overflow", "", "More actions");
     ov.setAttribute("aria-haspopup", "menu");
+    ov.setAttribute("aria-expanded", "false");
     ov.addEventListener("click", function (ev) {
       ev.stopPropagation();
       var items = [];
       if (mdOpen && state.mdMode === "edit") {
-        items.push({ label: "Save now", run: function () { saveMd(); } });
-        items.push({ label: "Preview", run: function () { state.mdMode = "preview"; render(); } });
+        if (mdDirty()) items.push({ label: "Save now", icon: "save", keys: "Ctrl S", run: function () { saveMd(); } });
+        items.push({ label: "Preview", icon: "preview", run: function () { state.mdMode = "preview"; render(); } });
+        items.push({ sep: true });
+      }
+      if (!dxeOpen && canWrite && canConvert()) {
+        items.push({ label: "Convert to roseDOC", icon: "convert-rose", lg: true, run: function () { convertMd(); } });
+      } else if (!dxeOpen && canPack()) {
+        items.push({ label: "Convert to Rose image", icon: "convert-rose", lg: true, run: function () { packPicture(state.selected); } });
       }
       if (mdOpen && isRose()) {
-        items.push({ label: state.mdMode === "crate" ? "Preview" : "Crate view", run: function () { state.mdMode = state.mdMode === "crate" ? "preview" : "crate"; render(); } });
+        var inCrate = state.mdMode === "crate";
+        items.push({ label: inCrate ? "Preview" : "Crate view", icon: inCrate ? "preview" : "crate", run: function () { state.mdMode = inCrate ? "preview" : "crate"; render(); } });
       }
+      items.push({ label: "Copy path", icon: "copy-path", keys: "C", run: function () { copyPathSay(state.cid, state.selected); } });
       if (!dxeOpen && canWrite) {
-        items.push({ label: "Move to\u2026", run: function () { guardLeave("", function () { openMove(state.selected, fname, "file"); }); } });
+        items.push({ label: "Move to\u2026", icon: "move", run: function () { guardLeave("", function () { openMove(state.selected, fname, "file"); }); } });
       }
+      items.push({ sep: true });
+      items.push({ label: "Keyboard shortcuts", icon: "keyboard", keys: "?", run: showShortcuts });
       if (!dxeOpen && canWrite) {
         items.push({ sep: true });
-        items.push({ label: "Trash", danger: true, run: function () { guardLeave("", function () { askTrash("file", state.selected, fname); }); } });
+        items.push({ label: "Trash", icon: "trash", danger: true, run: function () { guardLeave("", function () { askTrash("file", state.selected, fname); }); } });
       }
-      if (!items.length) items.push({ label: "Copy path", run: function () { copyBtn.click(); } });
       openRwMenu(ov, items, "Document actions");
     });
     acts.appendChild(ov);
 
-    if (mdOpen) {
+    if (mdOpen && canWrite) {
       if (state.mdMode === "edit") {
-        var saveBtn = el("button", "rw-btn-primary");
-        saveBtn.type = "button";
-        saveBtn.innerHTML = iconSvg("save", 15) + "<span>" + (mdDirty() ? "Save" : "Done") + "</span>";
+        var saveBtn = primaryButton("save", mdDirty() ? "Save" : "Done", "Save and finish", "Ctrl S");
+        saveBtn.classList.add("rw-act-save");
         saveBtn.addEventListener("click", function () {
           if (mdDirty()) {
-            saveMd().then(function () { state.mdMode = "preview"; render(); });
+            saveMd().then(function () { if (mdDirty()) return; state.mdMode = "preview"; render(); });
           } else {
             state.mdMode = "preview";
             render();
@@ -2138,16 +2253,16 @@
         });
         acts.appendChild(saveBtn);
       } else {
-        var editBtn = el("button", "rw-btn-primary rw-act-edit", "Quick Edit");
-        editBtn.type = "button";
-        editBtn.setAttribute("data-rw-tip", "Quick Edit");
+        var editBtn = primaryButton("edit", "Quick Edit", "Edit this page here", "E");
+        editBtn.classList.add("rw-act-edit");
         editBtn.addEventListener("click", function () {
           state.mdMode = "edit";
           render();
+          focusEditor();
         });
         acts.appendChild(editBtn);
       }
-    } else if (dxeOpen) {
+    } else if (dxeOpen || (mdOpen && !canWrite)) {
       acts.appendChild(el("span", "rw-badge-soft", "Read-only"));
     }
 
@@ -2408,8 +2523,12 @@
       area.className = "editor";
       area.value = text;
       area.addEventListener("input", function () {
+        var was = mdDirty();
         state.mdDraft = area.value;
-        say("Unsaved");
+        var now = mdDirty();
+        var lab = app.querySelector(".rw-act-save span");
+        if (lab) lab.textContent = now ? "Save" : "Done";
+        if (now && !was) say("Unsaved");
       });
       stage.appendChild(area);
       return;
@@ -2743,22 +2862,26 @@
     }).catch(function () { say("the cabinet did not answer", true); });
   }
 
+  function canOpenRose() {
+    var host = window.pywebview && window.pywebview.api;
+    return !!(window.__DESK_EMBED && host && typeof host.open_rom === "function");
+  }
   function editInMed() {
     var folder = state.file && state.file.folder;
     if (!folder) {
-      say("That rosedoc has no folder yet", true);
+      say("That roseDOC has no folder yet", true);
       return;
     }
     var go = function () {
       var host = window.pywebview && window.pywebview.api;
       if (!host || typeof host.open_rom !== "function") {
-        say("Reload the desk to edit this in RoseDoc MED", true);
+        say("Reload the desk to open this in roseDOC", true);
         return;
       }
       host.open_rom("cc.rdm", folder);
-      say("Opening in RoseDoc MED");
+      say("Opening in roseDOC");
     };
-    if (mdDirty()) saveMd().then(go);
+    if (mdDirty()) saveMd().then(function () { if (!mdDirty()) go(); });
     else go();
   }
 
@@ -2815,6 +2938,7 @@
         if (state.cid !== cid) return;
         if (!j.ok) { say(j.error || "could not convert that file", true); return; }
         state.justConverted = true;
+        invalidateTree(cid);
         openFile(j.rel);
         loadList();
       }).catch(function () { say("the cabinet did not answer", true); });
@@ -2857,6 +2981,7 @@
       if (state.cid !== cid) return;
       if (!j.ok) { say(j.error || "could not pack that picture", true); return; }
       state.justPacked = j.name || "";
+      invalidateTree(cid);
       openFile(j.rel);
       loadList();
     }).catch(function () { say("the cabinet did not answer", true); });
@@ -3990,7 +4115,7 @@
     if (!rel) return;
     cab.open = true;
     cab.rel = rel;
-    say("");
+    settle();
     api("/api/cabinets?c=" + encodeURIComponent(cid) + "&p=" + encodeURIComponent(rel)).then(function (j) {
       if (state.cid !== cid || state.selected !== rel) return;
       if (!j.ok) { say(j.error || "could not read the cabinets", true); cab.open = false; render(); return; }
@@ -4093,6 +4218,7 @@
           state.selected = j.rel;
           writePlace();
           say("Renamed");
+          invalidateTree(cid);
           loadList(j.rel);
         }).catch(function () { say("the cabinet did not answer", true); });
       }
@@ -4171,6 +4297,7 @@
         clearCab();
         writePlace();
         if (j.connectors) loadConnectors(true);
+        invalidateTree(cid);
         loadList(file || "");
         say("Renamed folder to " + j.name);
       }).catch(function () { say("the cabinet did not answer", true); render(); });
@@ -4197,6 +4324,7 @@
       }).then(function (j) {
         if (!j.ok) { say(j.error || "could not make that rosedoc", true); return; }
         say("New rosedoc");
+        invalidateTree(state.cid);
         loadList(j.rel);
       }).catch(function () { say("the cabinet did not answer", true); });
     });
@@ -4250,7 +4378,7 @@
       api("/api/dxe?c=" + encodeURIComponent(cid) + "&p=" + encodeURIComponent(rel)).then(function (j) {
         if (state.cid !== cid || state.selected !== rel) return;
         state.dxe = j;
-        if (!j.ok) say(j.error || "could not open that .dxe", true); else say("");
+        if (!j.ok) say(j.error || "could not open that .dxe", true); else settle();
         render();
       }).catch(function () { say("the cabinet did not answer", true); });
     });
@@ -4292,19 +4420,22 @@
       } else if (state.justPacked) {
         say("Packed into " + state.justPacked);
         state.justPacked = "";
-      } else say("");
+      } else settle();
       var rose = !!(j.rosedoc || j.ext === ".rosedoc" || j.still);
+      var next = pendingOpen && pendingOpen.rel === rel && Date.now() - pendingOpen.at < 10000 ? pendingOpen.fn : null;
+      pendingOpen = null;
       if (keep && rose) loadCab();
       else {
         if (!rose) cab.open = false;
         render();
       }
+      if (next) next();
     }).catch(function () { say("the cabinet did not answer", true); });
   }
   function loadList(reopen) {
     var cid = state.cid;
     var rel = state.rel;
-    say("");
+    settle();
     api("/api/list?c=" + encodeURIComponent(cid) + "&p=" + encodeURIComponent(rel)).then(function (j) {
       if (state.cid !== cid || state.rel !== rel) return;
       if (!j.ok) {
@@ -4326,6 +4457,8 @@
         return;
       }
       state.entries = j.entries || [];
+      state.entriesKey = treeKey(cid, rel);
+      treeCache[treeKey(cid, rel)] = state.entries;
       state.stillWord = (j.words && j.words.still) || "";
       state.writable = j.writable !== false;
       state.readonly = j.readonly || "";
@@ -4388,13 +4521,14 @@
       state.file = null;
       state.mdDraft = null;
     }
-    say("");
+    settle();
     render();
   }
 
   function loadConnectors(quiet) {
     return api("/api/connectors").then(function (j) {
       state.connectors = (j && j.connectors) || [];
+      state.canBrowse = !!(j && j.browse);
       if (state.cid && !current()) {
         state.cid = "";
         state.rel = "";
@@ -4418,6 +4552,7 @@
         clearCab();
       }
       forgetPlace(c.id);
+      invalidateTree(c.id);
       loadConnectors();
     });
   });
@@ -4501,6 +4636,13 @@
     drawSwatches();
     drawImgShow();
     addNote.textContent = "";
+    var host = window.pywebview && window.pywebview.api;
+    var shim = window.pywebview && window.pywebview.__desk;
+    var browse = !!state.canBrowse || !!(host && typeof host.pick_folder === "function" && !shim);
+    $("#addBrowse").hidden = !browse;
+    $("#addPath").placeholder = state.canBrowse ? "C:\\Users\\\u2026" : "/home/\u2026";
+    hideRwTip();
+    closeRwMenu();
     addDlg.showModal();
     $("#addName").focus();
   }
@@ -4588,6 +4730,7 @@
       return sendIcon(j.connector.id).then(function (k) {
         if (!k.ok) { addNote.textContent = (k.error || "could not save that icon") + " (the rest was saved)"; loadConnectors(); return; }
         addDlg.close();
+        invalidateTree(j.connector.id);
         loadConnectors().then(function () {
           state.connectors.forEach(function (c) { c.iconBust = Date.now(); });
           render();
@@ -4650,7 +4793,64 @@
       render();
       return;
     }
-    if (typingTarget(e.target) || !state.cid) return;
+    if (e.defaultPrevented || rwOpenMenuEl || document.querySelector("dialog[open], .rw-dialog-back, #ctx:not([hidden])")) return;
+    var mod = e.ctrlKey || e.metaKey;
+    var k = String(e.key || "");
+    var low = k.toLowerCase();
+    if (mod && !e.altKey && !e.shiftKey && low === "k") {
+      e.preventDefault();
+      if (state.listOpen === false) { state.listOpen = true; render(); }
+      var find = app.querySelector(".rw-rail-search input");
+      if (find) { find.focus(); find.select(); }
+      return;
+    }
+    if (mod && !e.altKey && !e.shiftKey && low === "b" && !typingTarget(e.target)) {
+      e.preventDefault();
+      state.listOpen = state.listOpen === false;
+      render();
+      return;
+    }
+    if (k === "Escape" && state.mdMode === "edit" && e.target && e.target.classList && e.target.classList.contains("editor")) {
+      e.preventDefault();
+      e.target.blur();
+      return;
+    }
+    if (typingTarget(e.target) || mod) return;
+    if (e.altKey) {
+      if (k === "ArrowUp" && state.cid && state.rel) { e.preventDefault(); goUp(); }
+      return;
+    }
+    if (k === "?") { e.preventDefault(); showShortcuts(); return; }
+    if (k === "Escape") {
+      if (state.mdMode === "edit" && !mdDirty()) { state.mdMode = "preview"; render(); return; }
+      if (cab.open) { toggleCab(); return; }
+      if (state.searchStatus) { clearSearch(); return; }
+      if (!state.cid && connectionsFrom) { toggleConnections(); return; }
+      return;
+    }
+    var press = function (sel) {
+      var b = app.querySelector(sel);
+      if (!b || b.hidden) return;
+      e.preventDefault();
+      b.focus({ preventScroll: true });
+      b.click();
+    };
+    if (low === "n" && !e.shiftKey) { press(".rw-act-new"); return; }
+    if (!state.cid) return;
+    if (k === "F2") { press(".rw-act-rename"); return; }
+    if (!e.shiftKey) {
+      if (low === "e") { press(".rw-act-edit"); return; }
+      if (low === "p") { press(".rw-act-pop"); return; }
+      if (low === "i") { press(".rw-act-cabinets"); return; }
+      if (low === "o") { press(".rw-act-rose"); return; }
+      if (low === "c") {
+        var picked = window.getSelection && String(window.getSelection());
+        if (picked) return;
+        e.preventDefault();
+        copyPathSay(state.cid, state.selected && state.file ? state.selected : state.rel);
+        return;
+      }
+    }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
       step(e.key === "ArrowUp" ? -1 : 1);
@@ -4782,6 +4982,9 @@
     api("/api/list?c=" + encodeURIComponent(helpConn.id) + "&p=" + encodeURIComponent(booklet)).then(function (j) {
       if (!j || !j.ok) { enter(helpConn.id); return; }
       state.entries = j.entries || [];
+      state.entriesKey = treeKey(helpConn.id, booklet);
+      state.writable = j.writable !== false;
+      state.readonly = j.readonly || "";
       var firstMd = null;
       for (var k = 0; k < state.entries.length; k++) {
         if (state.entries[k].kind !== "dir" && /\.md$/i.test(state.entries[k].name || "")) { firstMd = state.entries[k]; break; }

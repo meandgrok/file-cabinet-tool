@@ -92,7 +92,7 @@
     mat.appendChild(img);
     fig.appendChild(mat);
     var line = el("p", "plate-facts");
-    line.title = "Read from the picture file each time. Nothing here is stored.";
+    line.setAttribute("data-rw-tip", "Read from the picture file each time. Nothing here is stored.");
     fig.appendChild(line);
     return fig;
   }
@@ -141,7 +141,7 @@
     }
     var b = el("button", "plate-edit" + (shown ? "" : " is-empty"), shown || placeholder);
     b.type = "button";
-    b.title = kind === "title" ? "Click to change the title" : "Click to change the caption";
+    b.setAttribute("data-rw-tip", kind === "title" ? "Click to change the title" : "Click to change the caption");
     b.addEventListener("click", function () {
       edit = { key: keyOf(file), field: kind, draft: shown };
       repaint(file);
@@ -203,7 +203,7 @@
   function rowButton(label, value, house, italic) {
     var r = el("button", "plate-row" + (italic ? " is-ab" : ""));
     r.type = "button";
-    r.title = "Edit in Cabinets";
+    r.setAttribute("data-rw-tip", "Edit in Cabinets");
     r.appendChild(el("span", "plate-lab", label));
     r.appendChild(el("span", "plate-val", value));
     r.addEventListener("click", openAt(house));
@@ -217,16 +217,16 @@
     if (rel.kind === "picture" && rel.open && host) {
       chip = el("button", "plate-chip is-picture", rel.title);
       chip.type = "button";
-      chip.title = "Open this picture";
+      chip.setAttribute("data-rw-tip", "Open this picture");
       chip.addEventListener("click", function () { host.openStill(rel.open.c, rel.open.p); });
     } else if (rel.kind === "card" && rel.to && host && host.openCard) {
       chip = el("button", "plate-chip is-card", rel.title);
       chip.type = "button";
-      chip.title = "Open this card in DATBOX" + (rel.where ? " \u00b7 " + rel.where : "");
+      chip.setAttribute("data-rw-tip", "Open this card in DATBOX" + (rel.where ? " \u00b7 " + rel.where : ""));
       chip.addEventListener("click", function () { host.openCard(rel.to, dbx); });
     } else {
       chip = el("span", "plate-chip" + (rel.kind === "card" ? " is-card" : ""), rel.title);
-      if (rel.kind === "card") chip.title = "Card" + (rel.where ? " in " + rel.where : "");
+      if (rel.kind === "card") chip.setAttribute("data-rw-tip", "Card" + (rel.where ? " in " + rel.where : ""));
     }
     var v = el("span", "plate-val");
     v.appendChild(chip);
@@ -249,11 +249,11 @@
         if (c.crate && host && host.openCard) {
           s = el("button", "plate-card-title", c.title);
           s.type = "button";
-          s.title = "Open in DATBOX" + (c.path ? " \u00b7 " + c.path : "");
+          s.setAttribute("data-rw-tip", "Open in DATBOX" + (c.path ? " \u00b7 " + c.path : ""));
           s.addEventListener("click", function () { host.openCard(c.crate, data.dbx_url); });
         } else {
           s = el("span", "plate-card-title", c.title);
-          s.title = "Card" + (c.path ? " \u00b7 " + c.path : "");
+          s.setAttribute("data-rw-tip", "Card" + (c.path ? " \u00b7 " + c.path : ""));
         }
         list.appendChild(s);
         if (i < cards.length - 1) list.appendChild(document.createTextNode(" \u00b7 "));
@@ -279,14 +279,14 @@
     (d.tags || []).forEach(function (t) {
       var b = el("button", "plate-tag", t);
       b.type = "button";
-      b.title = "Edit in Cabinets";
+      b.setAttribute("data-rw-tip", "Edit in Cabinets");
       b.addEventListener("click", openAt("cu"));
       tags.appendChild(b);
     });
     if (host && host.writable()) {
       var add = el("button", "plate-tag-add", "+ tag");
       add.type = "button";
-      add.title = "Add a tag in Cabinets";
+      add.setAttribute("data-rw-tip", "Add a tag in Cabinets");
       add.addEventListener("click", openAt("cu", "loom"));
       tags.appendChild(add);
     }

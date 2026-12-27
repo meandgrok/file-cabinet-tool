@@ -8,7 +8,6 @@
   var key = cid + "\n" + rel;
   var name = rel.split("/").pop() || "File";
   var stage = document.getElementById("stage");
-  var statusEl = document.getElementById("status");
   var saveBtn = document.getElementById("save");
   var capTitle = document.getElementById("capTitle");
   var area = null;
@@ -31,10 +30,7 @@
   document.title = name;
   capTitle.textContent = name;
 
-  function say(msg, bad) {
-    statusEl.textContent = msg || "";
-    statusEl.classList.toggle("bad", !!bad);
-  }
+  function say(msg, bad) { window.RWUI.toast(msg, bad); }
 
   function announce() {
     if (leaving || !chan) return;
@@ -87,8 +83,8 @@
     area.value = file.text || "";
     area.spellcheck = file.kind !== "code";
     area.addEventListener("input", function () {
+      if (!dirty) say("Unsaved");
       dirty = true;
-      say("Unsaved");
       if (md && mdMode === "preview") paintMd();
     });
     stage.appendChild(area);
@@ -257,13 +253,24 @@
     setLock(b.getAttribute("data-lock"));
   });
   modePreview.addEventListener("click", function () { mdMode = "preview"; paintMd(); });
-  modeEdit.addEventListener("click", function () { mdMode = "edit"; paintMd(); });
+  modeEdit.addEventListener("click", function () { mdMode = "edit"; paintMd(); if (area) area.focus({ preventScroll: true }); });
   window.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S" || e.key === "Enter")) {
       if (!editable) return;
       e.preventDefault();
       save();
+      return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+    if (document.getElementById("ctx")) return;
+    var t = e.target || {};
+    if (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable) {
+      if (e.key === "Escape" && t.blur) t.blur();
+      return;
+    }
+    var k = String(e.key || "").toLowerCase();
+    if (k === "e" && md && mdMode === "preview") { e.preventDefault(); modeEdit.click(); }
+    else if (k === "escape" && md && mdMode === "edit") { e.preventDefault(); modePreview.click(); }
   });
   window.addEventListener("pagehide", function () {
     leaving = true;
@@ -304,37 +311,8 @@
   }
   var edit = document.getElementById("modeEdit");
   if (edit) edit.textContent = "Quick Edit";
-  document.querySelectorAll("[title]").forEach(function (n) {
-    if (n.tagName === "TITLE") return;
-    n.setAttribute("data-rw-tip", n.getAttribute("title"));
-    n.removeAttribute("title");
-  });
-
-  var tip = null;
-  function hide() { if (tip) tip.classList.remove("is-on"); }
-  function show(node) {
-    var text = node.getAttribute("data-rw-tip");
-    if (!text) return;
-    if (!tip) {
-      tip = document.createElement("div");
-      tip.className = "rw-tip";
-      tip.setAttribute("role", "tooltip");
-      document.body.appendChild(tip);
-    }
-    tip.textContent = text;
-    tip.classList.add("is-on");
-    var r = node.getBoundingClientRect();
-    var left = r.left + r.width / 2 - tip.offsetWidth / 2;
-    var top = r.bottom + 7;
-    if (top + tip.offsetHeight > window.innerHeight - 6) top = r.top - tip.offsetHeight - 7;
-    left = Math.max(6, Math.min(left, window.innerWidth - tip.offsetWidth - 6));
-    tip.style.left = Math.round(left) + "px";
-    tip.style.top = Math.round(Math.max(6, top)) + "px";
-  }
-  document.addEventListener("pointerover", function (ev) {
-    var n = ev.target && ev.target.closest && ev.target.closest("[data-rw-tip]");
-    if (n) show(n); else hide();
-  });
+  if (edit) { edit.setAttribute("data-rw-tip", "Edit this page here"); edit.setAttribute("data-rw-keys", "E"); }
+  var UI = window.RWUI;
 
   var menu = null;
   function closeMenu() { if (menu) { menu.remove(); menu = null; } }
@@ -343,6 +321,7 @@
       edit: '<path d="M16.2 4.3a2.05 2.05 0 0 1 2.9 2.9L8.4 17.9l-3.9 1 1-3.9Z"/><path d="m14.3 6.2 3.5 3.5"/>',
       ret: '<path d="M12.5 4.5H6.5A2 2 0 0 0 4.5 6.5v11A2 2 0 0 0 6.5 19.5h11a2 2 0 0 0 2-2v-6"/><path d="M19.5 4.5 10.5 13.5"/><path d="M15.25 13.5H10.5V8.75"/>',
       copy: '<rect x="8.5" y="3.5" width="12" height="12" rx="2"/><path d="M15.5 18.5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2"/><path d="m12.6 11.4 3.8-3.8"/>',
+      preview: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.75"/>',
       pin: '<path d="M9 4h6l-1 5 3 3H7l3-3z"/><path d="M12 12v8"/>'
     };
     return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[kind] || "") + "</svg>";
@@ -359,14 +338,22 @@
     var modeBar = document.getElementById("mode");
     if (modeBar && !modeBar.hidden) {
       var previewOn = document.getElementById("modePreview").classList.contains("on");
-      items.push([previewOn ? "Quick Edit" : "Preview", "edit", function () {
+      items.push([previewOn ? "Quick Edit" : "Preview", previewOn ? "edit" : "preview", function () {
         document.getElementById(previewOn ? "modeEdit" : "modePreview").click();
       }]);
     }
     items.push(["Return to cabinet", "ret", function () { document.getElementById("putBack").click(); }]);
     items.push(["Copy path", "copy", function () {
-      var text = new URLSearchParams(location.search).get("p") || "";
-      if (navigator.clipboard) navigator.clipboard.writeText(text);
+      var q = new URLSearchParams(location.search);
+      var rel = q.get("p") || "";
+      fetch("/api/connectors").then(function (r) { return r.json(); }).then(function (j) {
+        var c = ((j && j.connectors) || []).filter(function (x) { return x.id === q.get("c"); })[0];
+        var root = (c && c.path) || "";
+        var win = /^[a-zA-Z]:[\\/]/.test(root) || (root.indexOf("\\") >= 0 && root.charAt(0) !== "/");
+        var sep = win ? "\\" : "/";
+        var text = root ? root.replace(/[\\/]+$/, "") + sep + rel.replace(/[\\/]+/g, sep) : rel;
+        return navigator.clipboard.writeText(text).then(function () { UI.toast("Copied " + text); });
+      }).catch(function () { UI.toast("could not copy that path", true); });
     }]);
     var pin = document.querySelector('[data-lock="pin"]');
     if (pin && pin.parentNode && !pin.parentNode.hidden) {
@@ -388,7 +375,14 @@
     if (y + box.height > window.innerHeight - 8) y = window.innerHeight - box.height - 8;
     menu.style.left = Math.max(8, x) + "px";
     menu.style.top = Math.max(8, y) + "px";
+    UI.hideTip();
+    var first = menu.querySelector("button");
+    if (first) first.focus({ preventScroll: true });
   });
   document.addEventListener("click", closeMenu);
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+  document.addEventListener("keydown", function (e) {
+    if (!menu) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+    UI.menuKeys(e, menu);
+  }, true);
 })();

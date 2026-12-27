@@ -29,7 +29,7 @@
     var tip = "can_edit: " + (edit && edit.raw != null ? edit.raw : "(not set)");
     if (edit && edit.keys && edit.keys.length) tip += "\nwriters: " + edit.keys.join(", ");
     if (edit && edit.locked_by) tip += "\nlocked_by: " + edit.locked_by;
-    b.title = tip;
+    b.setAttribute("data-rw-tip", tip);
     return b;
   }
 
@@ -67,7 +67,7 @@
     if (sub.length) box.appendChild(el("div", "sub", sub.join(" \u00B7 ")));
     if (l.note) box.appendChild(el("div", "", l.note));
     if (l.problems && l.problems.length) box.appendChild(el("div", "why", l.problems.join("; ")));
-    if (l.dx_name) { var d = el("div", "sub", l.dx_name); d.title = l.line_hash || ""; box.appendChild(d); }
+    if (l.dx_name) { var d = el("div", "sub", l.dx_name); d.setAttribute("data-rw-tip", l.line_hash || ""); box.appendChild(d); }
     return box;
   }
 
@@ -107,7 +107,7 @@
     else text.appendChild(el("pre", "text", d.text || ""));
     var side = el("div", "dxe-side");
     var res = el("div", "dxe-result " + (d.intact ? "ok" : "bad"), (d.intact ? "\u2713 " : "\u2717 ") + d.result + (d.packed ? " (packed .dxe, read-only)" : ""));
-    res.title = "checked with " + (d.engine || "");
+    res.setAttribute("data-rw-tip", "checked with " + (d.engine || ""));
     side.appendChild(res);
     if (d.text_matches_newest === false) side.appendChild(el("div", "why dxe-line", "text.mat does not match the newest version"));
     (d.warnings || []).forEach(function (w) { side.appendChild(el("div", "dxe-warn", w)); });

@@ -73,10 +73,10 @@
   function image(src, alt, title, whole, o) {
     var s = imgSrc(src, o);
     var md = attr("data-md", whole);
-    if (s.url) return "<img" + attr("src", s.url) + attr("alt", alt) + (title ? attr("title", title) : "") + ' loading="lazy"' + md + ">";
+    if (s.url) return "<img" + attr("src", s.url) + attr("alt", alt) + (title ? attr("data-rw-tip", title) : "") + ' loading="lazy"' + md + ">";
     var pfx = (o && o.prefix) || "fnd-md";
     if (s.remote) return '<a class="' + pfx + '-img"' + attr("href", s.remote) + ' target="_blank" rel="noopener noreferrer"' + md + ">\uD83D\uDDBC " + esc(alt || s.remote) + "</a>";
-    return '<span class="' + pfx + '-img"' + attr("title", src) + md + ">\uD83D\uDDBC " + esc(alt || src) + "</span>";
+    return '<span class="' + pfx + '-img"' + attr("data-rw-tip", src) + md + ">\uD83D\uDDBC " + esc(alt || src) + "</span>";
   }
   function unq(t) { return t ? t.slice(1, -1) : ""; }
 
@@ -99,7 +99,7 @@
       }
       if (c === "[" && s.charAt(i + 1) === "[" && (m = at(Y.wiki))) {
         flush();
-        out += '<a href="#" class="' + (o.wikiClass || "fnd-md-wiki") + '"' + attr(o.wikiAttr || "data-run", m[1].trim()) + attr("title", "search " + m[1].trim()) +
+        out += '<a href="#" class="' + (o.wikiClass || "fnd-md-wiki") + '"' + attr(o.wikiAttr || "data-run", m[1].trim()) + attr("data-rw-tip", "search " + m[1].trim()) +
           attr("data-md", m[0]) + ">" + esc((m[2] || m[1]).trim()) + "</a>";
         i += m[0].length; continue;
       }
@@ -119,8 +119,8 @@
         flush();
         var close = m[0].slice(m[1].length + 1), href = safeHref(m[2]), inner = inline(m[1], o);
         var title = unq(m[3]);
-        out += href ? tok("a", "[", close, inner, attr("href", href) + (title ? attr("title", title) : "") + ' target="_blank" rel="noopener noreferrer"')
-          : tok("span", "[", close, inner, ' class="' + ((o && o.prefix) || "fnd-md") + '-link"' + attr("title", m[2]));
+        out += href ? tok("a", "[", close, inner, attr("href", href) + (title ? attr("data-rw-tip", title) : "") + ' target="_blank" rel="noopener noreferrer"')
+          : tok("span", "[", close, inner, ' class="' + ((o && o.prefix) || "fnd-md") + '-link"' + attr("data-rw-tip", m[2]));
         i += m[0].length; continue;
       }
       if (c === "<") {
@@ -131,7 +131,7 @@
           flush();
           var h = safeHref(m[1]);
           out += h ? "<a" + attr("href", h) + ' target="_blank" rel="noopener noreferrer"' + attr("data-md", m[0]) + ">" + esc(m[2] || m[1]) + "</a>"
-            : "<span class=\"" + ((o && o.prefix) || "fnd-md") + "-link\"" + attr("title", m[1]) + attr("data-md", m[0]) + ">" + esc(m[2] || m[1]) + "</span>";
+            : "<span class=\"" + ((o && o.prefix) || "fnd-md") + "-link\"" + attr("data-rw-tip", m[1]) + attr("data-md", m[0]) + ">" + esc(m[2] || m[1]) + "</span>";
           i += m[0].length; continue;
         }
         if (o.sky && (m = at(Y.skyImg))) {
