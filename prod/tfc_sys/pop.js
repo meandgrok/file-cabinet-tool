@@ -60,6 +60,7 @@
   }
 
   function paintMd() {
+    if (md) saveBtn.hidden = mdMode !== "edit";
     modePreview.classList.toggle("on", mdMode === "preview");
     modeEdit.classList.toggle("on", mdMode === "edit");
     var box = stage.querySelector(".md");

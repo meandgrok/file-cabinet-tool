@@ -2389,3 +2389,138 @@ body.pop #putBack.rw-return-btn { width: 32px; height: 32px; padding: 0; }
 .rw-rail button.rw-rail-dot.is-active .rw-seal { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dex-role-btn-primary, #c6a15b) 45%, transparent); }
 .rw-rail button.rw-rail-dot, .rw-rail button.rw-rail-dot:focus, .rw-rail button.rw-rail-dot:focus-visible { outline: none !important; }
 .rw-rail button.rw-rail-dot:focus-visible .rw-seal { box-shadow: 0 0 0 2px var(--dex-role-field-focus, var(--dex-role-btn-primary, #c6a15b)); }
+
+/* ===== ARS-241 craft pass: compact luxury menus, Voss header scale, popped sheet ===== */
+html, body, button, input, select, textarea {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+/* Compact right-click menu */
+#ctx {
+  min-width: 172px !important;
+  max-width: 220px !important;
+  padding: 4px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(120, 110, 96, 0.22) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18) !important;
+  font-size: 12px !important;
+}
+html[data-theme="DEX_DARK"] #ctx { border-color: rgba(255, 255, 255, 0.09) !important; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5) !important; }
+#ctx .ctx-where {
+  padding: 3px 9px 4px !important;
+  font-size: 10px !important;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  opacity: 0.55;
+  line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#ctx button {
+  height: 27px !important;
+  min-height: 0 !important;
+  padding: 4px 9px !important;
+  gap: 8px !important;
+  border-radius: 5px !important;
+  font-size: 12px !important;
+  font-weight: 450 !important;
+  line-height: 1.25 !important;
+  margin-top: 0 !important;
+}
+#ctx button + button { margin-top: 1px !important; }
+#ctx button.is-danger { margin-top: 0 !important; }
+#ctx .ico, #ctx button .ico {
+  width: 14px !important; height: 14px !important; flex: 0 0 14px !important;
+  stroke-width: 1.4;
+  opacity: 0.78;
+}
+#ctx button:hover .ico, #ctx button:focus .ico { opacity: 1; }
+#ctx .ctx-sep { margin: 4px 6px !important; }
+
+/* Same compact scale for + New, overflow and place menus */
+body > [data-dsc-role="menu"] {
+  min-width: 172px !important;
+  max-width: 220px;
+  padding: 4px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18) !important;
+}
+html[data-theme="DEX_DARK"] body > [data-dsc-role="menu"] { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5) !important; }
+body > [data-dsc-role="menu"] button.rw-menu-item {
+  height: 27px;
+  padding: 4px 9px !important;
+  gap: 8px !important;
+  border-radius: 5px !important;
+  font-size: 12px !important;
+  font-weight: 450;
+  line-height: 1.25 !important;
+}
+body > [data-dsc-role="menu"] .rw-menu-sep { margin: 4px 6px !important; }
+
+/* Canvas header */
+.rw-canvas .rw-crumb { font-size: 11.5px !important; margin: 0 0 4px !important; }
+.rw-canvas .rw-crumb button { font-size: 11.5px !important; }
+h1.rw-canvas-title {
+  font-size: 25px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.2 !important;
+}
+p.rw-canvas-sub { margin: 4px 0 0 !important; font-size: 11.5px !important; }
+.rw-canvas-actions { gap: 4px !important; }
+.rw-canvas button.rw-btn-primary {
+  height: 30px !important;
+  padding: 0 13px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  border-radius: 7px !important;
+  box-shadow: none !important;
+}
+.rw-canvas button.rw-action-btn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 6px !important;
+  border-color: transparent !important;
+  background: transparent !important;
+  opacity: 1;
+  color: color-mix(in srgb, var(--dex-role-ink, #c4c8d4) 76%, transparent) !important;
+}
+.rw-canvas button.rw-action-btn svg { width: 15px !important; height: 15px !important; }
+.rw-canvas button.rw-action-btn:hover, .rw-canvas button.rw-action-btn:focus-visible, .rw-canvas button.rw-action-btn[aria-expanded="true"] {
+  color: var(--dex-role-ink, #f3efe6) !important;
+  background: var(--dex-role-hover, rgba(127, 127, 127, 0.1)) !important;
+}
+.rw-canvas button.rw-action-btn--rose {
+  color: var(--dex-role-rose, #E2A39A) !important;
+  background: color-mix(in srgb, var(--dex-role-rose, #E2A39A) 12%, transparent) !important;
+  border-color: color-mix(in srgb, var(--dex-role-rose, #E2A39A) 34%, transparent) !important;
+}
+.rw-canvas button.rw-overflow-btn.rw-action-btn {
+  border: 1px solid var(--dex-role-edge-soft, rgba(127, 127, 127, 0.22)) !important;
+  background: transparent !important;
+}
+.rw-act-sep { width: 1px; height: 16px !important; margin: 0 4px !important; }
+.rw-hist { margin-right: 2px !important; }
+
+/* Reading body */
+.rw-canvas-body .md { max-width: 660px !important; font-size: 14px !important; line-height: 1.65 !important; }
+.rw-canvas-body .md p, .rw-canvas-body .md li { font-size: 14px; line-height: 1.65 !important; color: var(--dex-role-ink-soft, var(--dex-role-mute, #c4c8d4)); }
+html[data-theme="DEX_DARK"] .rw-canvas-body .md p, html[data-theme="DEX_DARK"] .rw-canvas-body .md li { color: #c4c8d4; }
+.rw-canvas-body .md h2 { font-size: 16px !important; font-weight: 600 !important; }
+.rw-canvas-body .md h3 { font-size: 15px; font-weight: 600; }
+.rw-canvas-body .md li { margin-bottom: 5px; }
+
+/* Popped sheet */
+body.pop header .dex-shell-chip { display: none !important; }
+body.pop #save[hidden] { display: none !important; }
+body.pop .stage:has(> .md), body.pop .md { padding: 28px 36px !important; }
+body.pop .md { max-width: none !important; }
+body.pop .md > * { max-width: 660px; }
+body.pop .md { font-size: 14px; line-height: 1.65; }
+body.pop .md h2 { font-size: 16px; font-weight: 600; }
+body.pop header button, body.pop .mode button { font-size: 12px; }
+body.pop #putBack.rw-return-btn { width: 28px !important; height: 28px !important; border-radius: 6px; }
+body.pop #putBack.rw-return-btn svg { width: 15px; height: 15px; }
+html:not([data-theme="DEX_DARK"]) #ctx button.is-danger,
+html:not([data-theme="DEX_DARK"]) body > [data-dsc-role="menu"] button.rw-menu-item.is-danger { color: #9E3B34 !important; }
