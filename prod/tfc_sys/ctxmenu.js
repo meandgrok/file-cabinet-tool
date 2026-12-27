@@ -3,7 +3,7 @@
   "use strict";
 
   var ICO = {
-    rename: '<path d="M4 16.6V20h3.4L19 8.4 15.6 5 4 16.6z"/><path d="M13.2 7.4l3.4 3.4"/>',
+    rename: '<rect x="2.75" y="6" width="18.5" height="12" rx="2.5"/><path d="M12 8.5v7"/><path d="M10.4 8.5h3.2M10.4 15.5h3.2"/><path d="M5.75 12h3M15.25 12h3"/>',
     move: '<path d="M4 9h5l2 2h9v9H4V9z"/><path d="M9 16h8"/><path d="M14 13l3 3-3 3"/>',
     trash: '<path d="M5 8h14"/><path d="M10 8V5h4v3"/><path d="M7 8l1 12h8l1-12"/>',
     folderPlus: '<path d="M4 9h5l2 2h9v9H4V9z"/><path d="M12 13v6"/><path d="M9 16h6"/>',
@@ -11,7 +11,18 @@
     folder: '<path d="M4 9h5l2 2h9v9H4V9z"/>',
     up: '<path d="M12 19V6"/><path d="M6 12l6-6 6 6"/>',
     /* ROSEIMG1 20261125: a picture settling into a tray (pack into a still) */
-    pack: '<rect x="6.5" y="3" width="11" height="8.5" rx="1.5"/><path d="M8.5 9.5l2.3-2.3 1.9 1.9 1.3-1.3 1.9 1.9"/><path d="M3.5 14h4.2l1.4 2.2h5.8l1.4-2.2h4.2V20h-17z"/>'
+    pack: '<rect x="6.5" y="3" width="11" height="8.5" rx="1.5"/><path d="M8.5 9.5l2.3-2.3 1.9 1.9 1.3-1.3 1.9 1.9"/><path d="M3.5 14h4.2l1.4 2.2h5.8l1.4-2.2h4.2V20h-17z"/>',
+    pop: '<path d="M12.5 4.5H6.5A2 2 0 0 0 4.5 6.5v11A2 2 0 0 0 6.5 19.5h11a2 2 0 0 0 2-2v-6"/><path d="M10.5 13.5 19.5 4.5"/><path d="M14.75 4.5h4.75v4.75"/>',
+    ret: '<path d="M12.5 4.5H6.5A2 2 0 0 0 4.5 6.5v11A2 2 0 0 0 6.5 19.5h11a2 2 0 0 0 2-2v-6"/><path d="M19.5 4.5 10.5 13.5"/><path d="M15.25 13.5H10.5V8.75"/>',
+    edit: '<path d="M16.2 4.3a2.05 2.05 0 0 1 2.9 2.9L8.4 17.9l-3.9 1 1-3.9Z"/><path d="m14.3 6.2 3.5 3.5"/>',
+    "copy-path": '<rect x="8.5" y="3.5" width="12" height="12" rx="2"/><path d="M15.5 18.5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2"/><path d="m12.6 11.4 3.8-3.8"/>',
+    "cabinet-data": '<rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="M4.5 12h15"/><path d="M10 7.75h4M10 16.25h4"/>',
+    "convert-rose": '<path d="M12 12C10.07 10.97 8.96 9.38 8.96 7.84C8.96 6.3 10.32 5.05 12 5.05C13.68 5.05 15.04 6.3 15.04 7.84C15.04 9.38 13.93 10.97 12 12Z"/><path d="M12 12C13.03 10.07 14.62 8.96 16.16 8.96C17.7 8.96 18.95 10.32 18.95 12C18.95 13.68 17.7 15.04 16.16 15.04C14.62 15.04 13.03 13.93 12 12Z"/><path d="M12 12C13.93 13.03 15.04 14.62 15.04 16.16C15.04 17.7 13.68 18.95 12 18.95C10.32 18.95 8.96 17.7 8.96 16.16C8.96 14.62 10.07 13.03 12 12Z"/><path d="M12 12C10.97 13.93 9.38 15.04 7.84 15.04C6.3 15.04 5.05 13.68 5.05 12C5.05 10.32 6.3 8.96 7.84 8.96C9.38 8.96 10.97 10.07 12 12Z"/>',
+    open: '<path d="M4 9h5l2 2h9v9H4V9z"/>',
+    pin: '<path d="M9 4h6l-1 5 3 3H7l3-3z"/><path d="M12 12v8"/>',
+    reveal: '<path d="M4 9h5l2 2h9v9H4V9z"/><path d="M9 15h6"/><path d="M13 13l2 2-2 2"/>',
+    connections: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="16" r="3"/><path d="M10 10l4 4"/>'
+
   };
   var ACT = {
     "rename": "rename",

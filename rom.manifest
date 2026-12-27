@@ -3,8 +3,8 @@
   "sku": "cc.tfc",
   "id": "cc.tfc",
   "profile": "desk",
-  "width": 980,
-  "height": 680,
+  "width": 1060,
+  "height": 720,
   "debug": false,
   "port": 43179,
   "spawn": [

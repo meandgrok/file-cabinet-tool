@@ -307,10 +307,36 @@ def save_connectors(rows: list[dict[str, Any]]) -> None:
     connections.save(rows, CONNECTORS, CONNECTORS_JSON, head={"schema": SCHEMA, "sku": SKU})
 
 
+def display_connector_name(row: dict[str, Any]) -> str:
+    """ARS-241: an older install seeded the user folder as "Rosewood". Show it as "My Files"."""
+    name = str(row.get("name") or "")
+    if name.strip().lower() != "rosewood":
+        return name
+    path = str(row.get("path") or "")
+    try:
+        resolved = Path(path).expanduser().resolve()
+    except OSError:
+        return name
+    homes = []
+    raw_my = os.environ.get("ROSEWOOD_MY_FILES_DIR", "").strip()
+    if raw_my:
+        homes.append(raw_my)
+    homes.append(str(Path.home() / "Rosewood"))
+    for h in homes:
+        try:
+            if resolved == Path(h).expanduser().resolve():
+                return "My Files"
+        except OSError:
+            pass
+    if resolved.name.lower() in ("my-files", "rosewood"):
+        return "My Files"
+    return name
+
+
 def public_connector(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": row.get("id") or "",
-        "name": row.get("name") or "",
+        "name": display_connector_name(row),
         "path": row.get("path") or "",
         "icon": row.get("icon") or "",
         "color": row.get("color") or "",

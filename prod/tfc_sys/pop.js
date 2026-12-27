@@ -16,7 +16,7 @@
   var editable = false;
   var leaving = false;
   var md = false;
-  var mdMode = "edit";
+  var mdMode = "preview";
   var modeBar = document.getElementById("mode");
   var fitBar = document.getElementById("fit");
   var lockBar = document.getElementById("lock");
@@ -96,7 +96,7 @@
     md = window.TFCMd.isMd(file);
     modeBar.hidden = !md;
     if (md) {
-      mdMode = file.rosedoc || String(file.ext || "").toLowerCase() === ".rosedoc" ? "preview" : "edit";
+      mdMode = "preview";
       paintMd();
     }
   }
@@ -289,4 +289,105 @@
   announce();
   setInterval(announce, 1000);
   load();
+})();
+
+
+(function () {
+  var back = document.getElementById("putBack");
+  if (back) {
+    back.textContent = "";
+    back.setAttribute("data-rw-tip", "Return to cabinet");
+    back.setAttribute("aria-label", "Return to cabinet");
+    back.classList.add("rw-action-btn", "rw-return-btn");
+    back.innerHTML = '<svg class="rw-ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4.5H6.5A2 2 0 0 0 4.5 6.5v11A2 2 0 0 0 6.5 19.5h11a2 2 0 0 0 2-2v-6"/><path d="M19.5 4.5 10.5 13.5"/><path d="M15.25 13.5H10.5V8.75"/></svg>';
+  }
+  var edit = document.getElementById("modeEdit");
+  if (edit) edit.textContent = "Quick Edit";
+  document.querySelectorAll("[title]").forEach(function (n) {
+    if (n.tagName === "TITLE") return;
+    n.setAttribute("data-rw-tip", n.getAttribute("title"));
+    n.removeAttribute("title");
+  });
+
+  var tip = null;
+  function hide() { if (tip) tip.classList.remove("is-on"); }
+  function show(node) {
+    var text = node.getAttribute("data-rw-tip");
+    if (!text) return;
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.className = "rw-tip";
+      tip.setAttribute("role", "tooltip");
+      document.body.appendChild(tip);
+    }
+    tip.textContent = text;
+    tip.classList.add("is-on");
+    var r = node.getBoundingClientRect();
+    var left = r.left + r.width / 2 - tip.offsetWidth / 2;
+    var top = r.bottom + 7;
+    if (top + tip.offsetHeight > window.innerHeight - 6) top = r.top - tip.offsetHeight - 7;
+    left = Math.max(6, Math.min(left, window.innerWidth - tip.offsetWidth - 6));
+    tip.style.left = Math.round(left) + "px";
+    tip.style.top = Math.round(Math.max(6, top)) + "px";
+  }
+  document.addEventListener("pointerover", function (ev) {
+    var n = ev.target && ev.target.closest && ev.target.closest("[data-rw-tip]");
+    if (n) show(n); else hide();
+  });
+
+  var menu = null;
+  function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+  function ico(kind) {
+    var paths = {
+      edit: '<path d="M16.2 4.3a2.05 2.05 0 0 1 2.9 2.9L8.4 17.9l-3.9 1 1-3.9Z"/><path d="m14.3 6.2 3.5 3.5"/>',
+      ret: '<path d="M12.5 4.5H6.5A2 2 0 0 0 4.5 6.5v11A2 2 0 0 0 6.5 19.5h11a2 2 0 0 0 2-2v-6"/><path d="M19.5 4.5 10.5 13.5"/><path d="M15.25 13.5H10.5V8.75"/>',
+      copy: '<rect x="8.5" y="3.5" width="12" height="12" rx="2"/><path d="M15.5 18.5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2"/><path d="m12.6 11.4 3.8-3.8"/>',
+      pin: '<path d="M9 4h6l-1 5 3 3H7l3-3z"/><path d="M12 12v8"/>'
+    };
+    return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[kind] || "") + "</svg>";
+  }
+  document.addEventListener("contextmenu", function (e) {
+    var t = e.target;
+    if (t && t.closest && (t.closest("input, textarea, select") || t.isContentEditable)) return;
+    e.preventDefault();
+    closeMenu();
+    menu = document.createElement("div");
+    menu.id = "ctx";
+    menu.setAttribute("role", "menu");
+    var items = [];
+    var modeBar = document.getElementById("mode");
+    if (modeBar && !modeBar.hidden) {
+      var previewOn = document.getElementById("modePreview").classList.contains("on");
+      items.push([previewOn ? "Quick Edit" : "Preview", "edit", function () {
+        document.getElementById(previewOn ? "modeEdit" : "modePreview").click();
+      }]);
+    }
+    items.push(["Return to cabinet", "ret", function () { document.getElementById("putBack").click(); }]);
+    items.push(["Copy path", "copy", function () {
+      var text = new URLSearchParams(location.search).get("p") || "";
+      if (navigator.clipboard) navigator.clipboard.writeText(text);
+    }]);
+    var pin = document.querySelector('[data-lock="pin"]');
+    if (pin && pin.parentNode && !pin.parentNode.hidden) {
+      items.push([pin.classList.contains("on") ? "Unpin" : "Pin", "pin", function () { pin.click(); }]);
+    }
+    items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.innerHTML = ico(it[1]) + '<span class="ctx-lab"></span>';
+      b.querySelector(".ctx-lab").textContent = it[0];
+      b.addEventListener("click", function () { closeMenu(); it[2](); });
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    var x = e.clientX, y = e.clientY;
+    var box = menu.getBoundingClientRect();
+    if (x + box.width > window.innerWidth - 8) x = window.innerWidth - box.width - 8;
+    if (y + box.height > window.innerHeight - 8) y = window.innerHeight - box.height - 8;
+    menu.style.left = Math.max(8, x) + "px";
+    menu.style.top = Math.max(8, y) + "px";
+  });
+  document.addEventListener("click", closeMenu);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
 })();
