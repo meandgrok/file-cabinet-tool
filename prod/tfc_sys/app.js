@@ -446,6 +446,7 @@
   function openRwMenu(anchorBtn, items, label) {
     if (rwOpenMenuBtn === anchorBtn && rwOpenMenuEl) { closeRwMenu(); return; }
     closeRwMenu();
+    hideRwTip();
     rwOpenMenuBtn = anchorBtn;
     anchorBtn.setAttribute("aria-expanded", "true");
     var rect = anchorBtn.getBoundingClientRect();
@@ -832,7 +833,7 @@
     var where = $("#ctxwhere");
     if (where) where.hidden = true;
     m.setAttribute("aria-label", (state.writable === false && state.readonly) ? state.readonly : (title || rel || "this folder"));
-    var btns = m.querySelectorAll("button");
+    var btns = m.querySelectorAll("button, .ctx-sep");
     for (var i = 0; i < btns.length; i++) btns[i].parentNode.removeChild(btns[i]);
     var list = (state.writable === false) ? [] : T.items(kind, { pack: !!(row && row.getAttribute("data-pack") === "1"), word: state.stillWord || "" });
     list.forEach(function (rowAct) {
@@ -849,6 +850,7 @@
       b.appendChild(span);
       m.appendChild(b);
     });
+    hideRwTip();
     placeMenu(at);
     var first = m.querySelector("button");
     if (first) first.focus();
@@ -938,10 +940,14 @@
     var wh = $("#ctxwhere");
     if (wh) wh.hidden = true;
     if (where) m.setAttribute("aria-label", where);
-    var btns = m.querySelectorAll("button");
+    var btns = m.querySelectorAll("button, .ctx-sep");
     for (var i = 0; i < btns.length; i++) btns[i].parentNode.removeChild(btns[i]);
+    var shown = 0;
     items.forEach(function (it, n) {
       if (it.sep) {
+        if (!shown) return;
+        var prev = m.lastElementChild;
+        if (prev && prev.classList && prev.classList.contains("ctx-sep")) return;
         var sep = document.createElement("div");
         sep.className = "ctx-sep";
         m.appendChild(sep);
@@ -954,6 +960,8 @@
       state.ctxRuns[b.dataset.act] = it.run;
       if (it.danger) b.classList.add("is-danger");
       var icon = it.icon ? svgIco(it.icon) : null;
+      if (icon && it.lg) icon.classList.add("ctx-ico-lg");
+      if (it.lg) b.classList.add("is-special");
       if (icon) b.appendChild(icon);
       else {
         var gap = document.createElement("span");
@@ -965,7 +973,10 @@
       span.textContent = it.label;
       b.appendChild(span);
       m.appendChild(b);
+      shown++;
     });
+    while (m.lastElementChild && m.lastElementChild.classList && m.lastElementChild.classList.contains("ctx-sep")) m.removeChild(m.lastElementChild);
+    hideRwTip();
     placeMenu(at);
     var first = m.querySelector("button");
     if (first) first.focus();
@@ -990,7 +1001,28 @@
       }
       return items;
     }
-    items.push({ label: "Open", icon: "open", run: function () {
+    var top = [];
+    if (isMdName(name) && writable) {
+      top.push({ label: "Convert to roseDOC", icon: "convert-rose", lg: true, run: function () {
+        guardLeave("", function () {
+          if (cid !== state.cid) state.cid = cid;
+          state.rel = parentRel(rel);
+          loadList(rel);
+          setTimeout(function () { if (canConvert()) convertMd(); }, 300);
+        });
+      } });
+    }
+    if (opts.pack && writable) {
+      top.push({ label: "Convert to Rose image", icon: "convert-rose", lg: true, run: function () { guardLeave("", function () { packPicture(rel); }); } });
+    }
+    top.push({ label: "Pop", icon: "pop", run: function () {
+      var prev = state.cid;
+      state.cid = cid;
+      popFile(rel, name);
+      state.cid = prev;
+    } });
+    if (top.length) { items.push.apply(items, top); items.push({ sep: true }); }
+    items.push({ label: "Open", icon: "open-file", run: function () {
       guardLeave("", function () {
         var parent = parentRel(rel);
         function sel() { state.rel = parent; state.selected = ""; state.file = null; loadList(rel); }
@@ -1008,25 +1040,6 @@
           setTimeout(function () { state.mdMode = "edit"; render(); }, 250);
         });
       } });
-    }
-    items.push({ label: "Pop", icon: "pop", run: function () {
-      var prev = state.cid;
-      state.cid = cid;
-      popFile(rel, name);
-      state.cid = prev;
-    } });
-    if (isMdName(name) && writable) {
-      items.push({ label: "Convert to roseDOC", icon: "convert-rose", run: function () {
-        guardLeave("", function () {
-          if (cid !== state.cid) state.cid = cid;
-          state.rel = parentRel(rel);
-          loadList(rel);
-          setTimeout(function () { if (canConvert()) convertMd(); }, 300);
-        });
-      } });
-    }
-    if (opts.pack && writable) {
-      items.push({ label: "Convert to Rose image", icon: "convert-rose", run: function () { guardLeave("", function () { packPicture(rel); }); } });
     }
     items.push({ label: "Copy path", icon: "copy-path", run: function () { copyPathSay(cid, rel); } });
     if (opts.reveal) {
@@ -1342,9 +1355,12 @@
           render();
         } });
       }
-      items.push({ label: "Pop", icon: "pop", run: function () { popFile(state.selected, fname); } });
-      if (canConvert()) items.push({ label: "Convert to roseDOC", icon: "convert-rose", run: function () { convertMd(); } });
-      if (canPack()) items.push({ label: "Convert to Rose image", icon: "convert-rose", run: function () { packPicture(state.selected); } });
+      var ptop = [];
+      if (canConvert()) ptop.push({ label: "Convert to roseDOC", icon: "convert-rose", lg: true, run: function () { convertMd(); } });
+      if (canPack()) ptop.push({ label: "Convert to Rose image", icon: "convert-rose", lg: true, run: function () { packPicture(state.selected); } });
+      ptop.push({ label: "Pop", icon: "pop", run: function () { popFile(state.selected, fname); } });
+      items.push.apply(items, ptop);
+      items.push({ sep: true });
       items.push({ label: "Copy path", icon: "copy-path", run: function () { copyPathSay(state.cid, state.selected); } });
       if (isPackage()) items.push({ label: "Cabinet data", icon: "cabinet-data", run: function () { toggleCab(); } });
       if (state.writable !== false) items.push({ label: "Rename", icon: "rename", run: function () { state.naming = true; render(); } });
@@ -1581,11 +1597,21 @@
     var n = ev.target && ev.target.closest && ev.target.closest("[data-rw-tip]");
     if (n) showRwTip(n); else hideRwTip();
   });
+  function rwMenuOpen() {
+    var ctx = document.getElementById("ctx");
+    if (ctx && !ctx.hidden) return true;
+    if (document.querySelector('body > [data-dsc-role="menu"]:not([hidden])')) return true;
+    if (document.querySelector(".rw-dialog-back, dialog[open]")) return true;
+    return false;
+  }
   document.addEventListener("focusin", function (ev) {
+    if (rwMenuOpen()) { hideRwTip(); return; }
     var n = ev.target && ev.target.closest && ev.target.closest("[data-rw-tip]");
     if (n) showRwTip(n); else hideRwTip();
   });
   document.addEventListener("pointerdown", hideRwTip, true);
+  document.addEventListener("click", hideRwTip, true);
+  document.addEventListener("contextmenu", hideRwTip, true);
   document.addEventListener("scroll", hideRwTip, true);
   window.addEventListener("blur", hideRwTip);
 
@@ -1664,7 +1690,7 @@
     var entries = (rel === (state.rel || "")) ? state.entries : treeCache[treeKey(c.id, rel)];
     if (!entries) { ensureTreeLevel(c.id, rel); return; }
     if (rel === (state.rel || "")) treeCache[treeKey(c.id, rel)] = entries;
-    var indent = 10 + depth * 14;
+    var indent = 18 + depth * 14;
     if (!entries.length) {
       var emp = el("p", "rw-tree-empty", "Empty folder");
       emp.style.paddingLeft = (indent + 6) + "px";
@@ -1677,7 +1703,7 @@
       var isHere = isDir && e.rel === state.rel;
       var tr = el("button", "rw-tree-item" + (isSel ? " is-active" : "") + (isDir ? " is-dir" : "") + (isHere ? " is-here" : ""));
       tr.type = "button";
-      tr.style.paddingLeft = indent + "px";
+      tr.style.paddingLeft = (isDir ? indent : indent + 10) + "px";
       tr.setAttribute("data-rel", e.rel);
       tr.setAttribute("data-name", e.name);
       tr.setAttribute("data-kind", e.kind);

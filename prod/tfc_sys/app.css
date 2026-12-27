@@ -2540,3 +2540,77 @@ html[data-theme="DEX_DARK"] body > [data-dsc-role="menu"] {
   border: 1px solid rgba(223, 180, 96, 0.28) !important;
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04) !important;
 }
+
+/* ===== v4: rail rhythm, posh seals, folder weight, menu grouping ===== */
+.rw-rail-section { margin-top: 16px; margin-bottom: 8px; padding: 0 10px !important; }
+.rw-place-list { gap: 3px !important; }
+.rw-place-tree, .rw-tree-kids { gap: 3px !important; }
+.rw-place-tree { padding: 4px 0 8px; margin: 0 !important; }
+.rw-rail button.rw-tree-item.is-dir { font-weight: 500 !important; color: var(--dex-role-ink, var(--rw-fb-ink)) !important; }
+.rw-rail button.rw-tree-item:not(.is-dir):not(.is-active) { font-weight: 400; }
+.rw-rail button.rw-tree-item.is-active { font-weight: 600 !important; }
+
+.rw-seal {
+  width: 24px !important; height: 24px !important; flex: 0 0 24px !important;
+  border-radius: 999px !important;
+  display: inline-flex !important; align-items: center; justify-content: center;
+  padding: 0 !important;
+  line-height: 1 !important;
+  text-align: center;
+  font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em;
+  text-indent: 0.04em;
+  border: 1px solid #9E7830 !important;
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(160deg, #F6EBD2, #E4D2AC) !important;
+  color: #5A4318 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.18) !important;
+}
+.rw-seal-sm { width: 22px !important; height: 22px !important; flex-basis: 22px !important; }
+html[data-theme="DEX_DARK"] .rw-seal {
+  border-color: #DFB460 !important;
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 236, 196, 0.16), rgba(255, 236, 196, 0) 55%),
+    linear-gradient(160deg, #2A261E, #17150F) !important;
+  color: #F1DDAE !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+.rw-seal.has-image { padding: 1px !important; text-indent: 0; }
+#addImgShow.rw-seal { width: 42px !important; height: 42px !important; flex-basis: 42px !important; font-size: 20px !important; }
+
+#ctx .ico.ctx-ico-lg { width: 16px !important; height: 16px !important; flex-basis: 16px !important; margin: 0 -1px; }
+#ctx button.is-special .ico { color: var(--dex-role-rose, #C9685F) !important; opacity: 1 !important; }
+html[data-theme="DEX_DARK"] #ctx button.is-special .ico { color: #E2A39A !important; }
+
+/* ===== v4b: tree indent, light primary ink, swatch fills ===== */
+.rw-rail button.rw-tree-item:not(.is-dir) { padding-top: 7px; padding-bottom: 7px; }
+
+/* Hosted DEX_LIGHT brass and VOSS terracotta read better with cream ink; DEX_DARK keeps dark ink on bright brass. */
+html:not([data-theme="DEX_DARK"]) .rw-canvas button.rw-btn-primary,
+html:not([data-theme="DEX_DARK"]) .rw-canvas button.rw-btn-primary span { color: #ffffff !important; }
+html[data-theme="DEX_DARK"] .rw-canvas button.rw-btn-primary,
+html[data-theme="DEX_DARK"] .rw-canvas button.rw-btn-primary span { color: #151310 !important; }
+
+.swatch-row button,
+.swatch-row button:hover,
+.swatch-row button:focus {
+  background-clip: padding-box;
+}
+#colorChoices button { background-image: none; }
+
+/* Connector swatches must exist when the host sets data-dsc-skin (hosted Rosewood). */
+:root {
+  --tfc-sw-1: #6a8cff;
+  --tfc-sw-2: #c4202a;
+  --tfc-sw-3: #e0702a;
+  --tfc-sw-4: #d9b43a;
+  --tfc-sw-5: #3d9b5a;
+  --tfc-sw-6: #2aa5a5;
+  --tfc-sw-7: #3a6fd8;
+  --tfc-sw-8: #8a5ad8;
+  --tfc-sw-9: #d85aa5;
+  --tfc-sw-10: #8b93a7;
+}
