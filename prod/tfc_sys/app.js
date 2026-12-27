@@ -830,10 +830,8 @@
     state.ctx = { kind: kind, rel: rel || "", title: title || rel || "" };
     if (row) row.classList.add("is-ctx");
     var where = $("#ctxwhere");
-    if (where) {
-      if (state.writable === false && state.readonly) where.textContent = state.readonly;
-      else where.textContent = title || rel || "this folder";
-    }
+    if (where) where.hidden = true;
+    m.setAttribute("aria-label", (state.writable === false && state.readonly) ? state.readonly : (title || rel || "this folder"));
     var btns = m.querySelectorAll("button");
     for (var i = 0; i < btns.length; i++) btns[i].parentNode.removeChild(btns[i]);
     var list = (state.writable === false) ? [] : T.items(kind, { pack: !!(row && row.getAttribute("data-pack") === "1"), word: state.stillWord || "" });
@@ -938,7 +936,8 @@
     state.ctxRuns = {};
     if (mark) mark.classList.add("is-ctx");
     var wh = $("#ctxwhere");
-    if (wh) wh.textContent = where || "";
+    if (wh) wh.hidden = true;
+    if (where) m.setAttribute("aria-label", where);
     var btns = m.querySelectorAll("button");
     for (var i = 0; i < btns.length; i++) btns[i].parentNode.removeChild(btns[i]);
     items.forEach(function (it, n) {
@@ -1017,7 +1016,7 @@
       state.cid = prev;
     } });
     if (isMdName(name) && writable) {
-      items.push({ label: "Convert to Rose document", icon: "convert-rose", run: function () {
+      items.push({ label: "Convert to roseDOC", icon: "convert-rose", run: function () {
         guardLeave("", function () {
           if (cid !== state.cid) state.cid = cid;
           state.rel = parentRel(rel);
@@ -1344,7 +1343,7 @@
         } });
       }
       items.push({ label: "Pop", icon: "pop", run: function () { popFile(state.selected, fname); } });
-      if (canConvert()) items.push({ label: "Convert to Rose document", icon: "convert-rose", run: function () { convertMd(); } });
+      if (canConvert()) items.push({ label: "Convert to roseDOC", icon: "convert-rose", run: function () { convertMd(); } });
       if (canPack()) items.push({ label: "Convert to Rose image", icon: "convert-rose", run: function () { packPicture(state.selected); } });
       items.push({ label: "Copy path", icon: "copy-path", run: function () { copyPathSay(state.cid, state.selected); } });
       if (isPackage()) items.push({ label: "Cabinet data", icon: "cabinet-data", run: function () { toggleCab(); } });
@@ -2042,7 +2041,7 @@
     var canWrite = state.writable !== false;
 
     if ((canConvert() || canPack()) && !dxeOpen) {
-      var roseBtn = iconButton("rw-action-btn rw-action-btn--rose", "convert-rose", "", canPack() && !canConvert() ? "Convert to Rose image" : "Convert to Rose document");
+      var roseBtn = iconButton("rw-action-btn rw-action-btn--rose", "convert-rose", "", canPack() && !canConvert() ? "Convert to Rose image" : "Convert to roseDOC");
       roseBtn.addEventListener("click", function () {
         if (canConvert()) convertMd();
         else packPicture(state.selected);

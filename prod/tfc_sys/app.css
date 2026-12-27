@@ -2527,3 +2527,16 @@ html:not([data-theme="DEX_DARK"]) body > [data-dsc-role="menu"] button.rw-menu-i
 /* Primary CTA ink: light skins ship near-white ink on orange/brass (3.3-3.4:1); dark ink clears 4.5:1 */
 html:not([data-theme="DEX_DARK"]) .rw-canvas button.rw-btn-primary,
 html:not([data-theme="DEX_DARK"]) .rw-canvas button.rw-btn-primary span { color: #151310 !important; }
+
+/* ===== v3: SPOT right-click menu rim (Voss posh-spot-proof-v1 .rw-ctx-menu) ===== */
+#ctx .ctx-where { display: none !important; }
+#ctx,
+body > [data-dsc-role="menu"] {
+  border: 1px solid rgba(158, 120, 48, 0.34) !important;
+  box-shadow: 0 16px 36px rgba(42, 34, 22, 0.18), 0 0 0 1px rgba(110, 94, 70, 0.08) !important;
+}
+html[data-theme="DEX_DARK"] #ctx,
+html[data-theme="DEX_DARK"] body > [data-dsc-role="menu"] {
+  border: 1px solid rgba(223, 180, 96, 0.28) !important;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04) !important;
+}
