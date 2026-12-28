@@ -1819,6 +1819,7 @@
       rail.classList.add("is-strip");
       var stripTop = el("div", "rw-rail-strip");
       var reopen = iconButton("rw-rail-toggle rw-rail-expand", "rail", "", "Show connectors", "Ctrl B");
+      reopen.setAttribute("aria-expanded", "false");
       reopen.setAttribute("data-rw-tip-side", "right");
       reopen.addEventListener("click", function () { state.listOpen = true; render(); });
       stripTop.appendChild(reopen);
@@ -1851,13 +1852,14 @@
       return rail;
     }
     var top = el("div", "rw-rail-top");
-    top.appendChild(renderRailSearch());
     var tog = iconButton("rw-rail-toggle", "rail", "", "Collapse sidebar", "Ctrl B");
+    tog.setAttribute("aria-expanded", "true");
     tog.addEventListener("click", function () {
       state.listOpen = false;
       render();
     });
     top.appendChild(tog);
+    top.appendChild(renderRailSearch());
     rail.appendChild(top);
 
     var scroll = el("div", "rw-rail-scroll");

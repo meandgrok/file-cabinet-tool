@@ -2081,7 +2081,7 @@ header.rw-win-bar[data-rw-standalone-header] .rw-win-drag { flex: 1 1 auto; }
   background: var(--dex-role-panel, var(--rw-fb-panel));
   border-right: var(--dex-role-edge-w, 1px) solid var(--dex-role-edge-soft, var(--rw-fb-edge));
 }
-.rw-rail-top { padding: 16px 14px 12px !important; }
+.rw-rail-top { padding: 16px 14px 12px 11px !important; }
 .rw-rail-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   padding: 2px 14px 12px !important;

@@ -121,11 +121,34 @@
   }
 
   var toastTimer = 0, toastAt = 0;
+  function isHosted() {
+    try {
+      return !!(
+        (window.RosewoodToast && window.RosewoodToast.hosted) ||
+        document.documentElement.getAttribute("data-rosewood-hosted") === "true" ||
+        (window.parent && window.parent !== window)
+      );
+    } catch (e) { return false; }
+  }
   function toast(msg, bad) {
     var el = document.getElementById("status");
-    if (!el) return;
     clearTimeout(toastTimer);
     msg = msg ? String(msg) : "";
+    var kind = bad ? "error" : "info";
+    if (msg && isHosted()) {
+      toastAt = Date.now();
+      if (el) { el.textContent = ""; el.classList.remove("bad"); }
+      try {
+        if (window.RosewoodToast && window.RosewoodToast.hosted && typeof window.RosewoodToast.show === "function") {
+          window.RosewoodToast.show(msg, { kind: kind, source: "fileCAB" });
+        } else if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "rosewood:toast", message: msg, kind: kind, rom: "cc.tfc", source: "fileCAB" }, "*");
+        }
+      } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent("rosewood-toast", { detail: { rom: "cc.tfc", text: msg, bad: !!bad } })); } catch (e) {}
+      return;
+    }
+    if (!el) return;
     el.setAttribute("role", bad ? "alert" : "status");
     el.setAttribute("aria-live", bad ? "assertive" : "polite");
     el.setAttribute("data-dsc-role", "toast");
