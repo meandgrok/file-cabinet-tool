@@ -10,12 +10,14 @@
 
 **Early-stage production — runs.**
 
+Version 0.1.8 · [Changes](CHANGELOG.md)
+
 A local folder and connector hub by Dani and Grok · ALICE_BOX ([alicebox.io](https://alicebox.io), [dani@alicebox.io](mailto:dani@alicebox.io)), shared as part of [me & grok](https://github.com/meandgrok).
 
 THE FILE CABINET is a cabinet of folder connectors. A connector is a named
 folder on this machine; the cabinet only reads and writes paths inside a
-connector's folder. It starts empty, and other apps can register their folders
-to it. Inside a connector you get a file list and a preview, and Pop lifts a
+connector's folder. On first start it connects a folder for your own files and a Help folder.
+Other apps can register their folders to it. Inside a connector you get a file list and a preview, and Pop lifts a
 file into its own window for editing text and code or previewing images and
 documents.
 
@@ -83,10 +85,20 @@ On its own, with no shared `mypi.yaml` above the repository and no
 The connector list, notes settings, blotters, icons, and `protected.txt` are
 local data and are not tracked by git.
 
+Inside an updated Rosewood OS, the cabinet uses the shared folder list,
+.mypi/connectors.yaml. Rosewood adds each app's files folder to this list
+automatically, and fileFIND searches the same folders. Removing a connector
+keeps it removed until you add it back.
+
 If a shared `mypi.yaml` (or `MYPI_ROOT`) is found above the repository, as
 inside the Pocket ROM collection it came from, the cabinet uses the shared
 connectors list and shared library named there instead, and the bundled
-library in `prod/tfc_sys/vendor/cabs/` is only a fallback.
+library in `prod/tfc_sys/vendor/cabs/` is only a fallback. On an earlier version
+of Rosewood without a shared list, the cabinet keeps using the list it used
+before, usually its own store folder.
+
+Locked diary content and diary nights in the trash cannot be added as
+connectors, and their contents are not shown or searched.
 
 ## Tests
 
