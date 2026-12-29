@@ -461,7 +461,7 @@ def connector_root(row: dict[str, Any]) -> Path | None:
         root = Path(str(row.get("path") or "")).expanduser().resolve()
     except OSError:
         return None
-    if not root.is_dir():
+    if not root.is_dir() or connector_is_clasped(row):
         return None
     return root
 
@@ -504,10 +504,37 @@ def under_root(root: Path, rel: str) -> Path | None:
 CLASPED_HIDDEN = "no such file"
 
 
+_OLD_DIARY_PHOTO = re.compile(r"ph-[0-9a-f]{8}(?:-[0-9]+)?\.(?:png|jpe?g|webp|gif|svg)", re.IGNORECASE)
+
+
 def _clasped_parts(parts) -> bool:
-    for i in range(1, len(parts)):
-        if parts[i].casefold().rstrip(". ") == "clasped" and parts[i - 1].casefold().rstrip(". ").endswith(".rosedoc"):
+    norm = [str(p).casefold().rstrip(". ") for p in parts]
+    for i in range(1, len(norm)):
+        if norm[i] == "clasped" and norm[i - 1].endswith(".rosedoc"):
             return True
+    # Older roseDIARY versions left removed photos directly here:
+    # _trash/<stamp>/<night>.rosedoc/ph-<hex>.<ext>. Leave other trash readable.
+    for i in range(len(norm) - 3):
+        if (norm[i] == "_trash" and re.fullmatch(r"[0-9]{8}-[0-9]{6}", norm[i + 1])
+                and norm[i + 2].endswith(".rosedoc") and _OLD_DIARY_PHOTO.fullmatch(norm[i + 3])):
+            return True
+    return False
+
+
+def connector_is_clasped(row: dict[str, Any]) -> bool:
+    # Refuse a connector whose folder is, or is inside, clasped diary content.
+    raw = str(row.get("path") or "")
+    if not raw:
+        return False
+    try:
+        for value in (os.path.expanduser(raw), os.path.expandvars(os.path.expanduser(raw))):
+            path = Path(value).absolute()
+            if _clasped_parts(path.parts) or _clasped_parts(Path(os.path.normpath(str(path))).parts):
+                return True
+            if _clasped_parts(path.resolve().parts):
+                return True
+    except (OSError, ValueError, RuntimeError):
+        return True
     return False
 
 
@@ -2157,7 +2184,23 @@ LOOPBACK_ORIGIN = re.compile(r"https?://(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5
 
 def picture_rows() -> list[dict[str, Any]]:
     return [{"id": str(r.get("id") or ""), "name": str(r.get("name") or ""), "path": str(r.get("path") or "")}
-            for r in load_connectors()]
+            for r in load_connectors() if not connector_is_clasped(r)]
+
+
+def _picture_hidden(face: dict[str, Any]) -> bool:
+    cid = str(face.get("connection") or "")
+    rows = [r for r in load_connectors() if str(r.get("id") or "") == cid]
+    if not rows:
+        return False
+    row = rows[0]
+    if connector_is_clasped(row):
+        return True
+    root = Path(os.path.expandvars(os.path.expanduser(str(row.get("path") or ""))))
+    for key in ("rel", "picture"):
+        rel = str(face.get(key) or "")
+        if rel and in_clasped(root, root / rel):
+            return True
+    return False
 
 
 def _picture_hooks(face: dict[str, Any]) -> dict[str, Any]:
@@ -2181,15 +2224,47 @@ def pictures_find(q: dict[str, str]) -> dict[str, Any]:
         limit, offset = int(q.get("limit") or 200), int(q.get("offset") or 0)
     except ValueError:
         return {"ok": False, "error": "limit and offset are numbers"}
-    got = pictures.find(q.get("q", ""), rows=picture_rows(), connections_on=_split(q.get("c", "")),
-                        kinds_on=_split(q.get("kind", "")), limit=limit, offset=offset,
-                        spares=q.get("spares") == "1", fresh=q.get("fresh") == "1")
+    connections_on = _split(q.get("c", ""))
+    rows = picture_rows()
+    if connections_on and len(connections_on) == 1 and not any(r["id"] == connections_on[0] for r in rows):
+        if any(str(r.get("id") or "") == connections_on[0] and connector_is_clasped(r) for r in load_connectors()):
+            return {"ok": False, "error": CLASPED_HIDDEN}
+
+    def query(n: int, start: int, fresh: bool) -> dict[str, Any]:
+        return pictures.find(q.get("q", ""), rows=rows, connections_on=connections_on,
+                             kinds_on=_split(q.get("kind", "")), limit=n, offset=start,
+                             spares=q.get("spares") == "1", fresh=fresh)
+
+    got = query(limit, offset, q.get("fresh") == "1")
+    # Filter protected pictures before paging so names and counts stay hidden.
+    # Read the catalog through its public paging interface.
+    all_faces = list(got.get("faces", []))
+    total = int(got.get("total", 0))
+    if len(all_faces) != total:
+        all_faces = []
+        pos = 0
+        while pos < total:
+            page = query(2000, pos, False)
+            faces = page.get("faces", [])
+            if not faces:
+                break
+            all_faces.extend(faces)
+            pos += len(faces)
+            total = int(page.get("total", 0))
+    if any(_picture_hidden(f) for f in all_faces):
+        visible = [f for f in all_faces if not _picture_hidden(f)]
+        normalized_limit = max(1, min(int(limit or 200), 2000))
+        normalized_offset = max(0, offset)
+        got["total"] = len(visible)
+        got["faces"] = visible[normalized_offset:normalized_offset + normalized_limit]
     got["faces"] = [_picture_hooks(f) for f in got["faces"]]
     return got
 
 
 def pictures_resolve(crate: str) -> tuple[int, dict[str, Any]]:
     hit = pictures.resolve(crate, picture_rows())
+    if hit and _picture_hidden(hit):
+        hit = None
     if not hit:
         return 404, {"ok": False, "crate": pictures.norm_crate(crate), "error": "no picture with that crate in your connections"}
     return 200, _picture_hooks(hit)
@@ -2261,7 +2336,7 @@ def _relations(threads: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if to and _CRATE_ID.fullmatch(to):
             crate = pictures.norm_crate(to)
             hit = pictures.resolve(crate, picture_rows())
-            if hit:
+            if hit and not _picture_hidden(hit):
                 row.update(title=hit.get("title") or to, kind="picture",
                            open={"c": hit.get("connection") or "", "p": hit.get("rel") or ""})
             else:
@@ -2414,6 +2489,8 @@ def picture_path(q: dict[str, str]) -> tuple[str, str] | None:
     """(connection, picture rel) from ?crate= or ?c=&p= (a loose picture, or a package)."""
     if q.get("crate"):
         hit = pictures.resolve(q["crate"], picture_rows())
+        if hit and _picture_hidden(hit):
+            hit = None
         return (hit["connection"], hit["picture"]) if hit and hit.get("picture") else None
     if q.get("c") and q.get("p"):
         return q["c"], q["p"]
@@ -2427,8 +2504,12 @@ def picture_thumb(q: dict[str, str]) -> tuple[int, str, bytes] | dict[str, Any]:
     row = find_connector(where[0])
     root = connector_root(row) if row else None
     path = under_root(root, where[1]) if root else None
+    if root is not None and (_rel_in_clasped(root, where[1]) or in_clasped(root, path)):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     if path is not None and is_still(path):
         path = pictures.picture_in(path)
+    if root is not None and in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     if path is None or not path.is_file() or ext_of(path) not in IMAGE_EXT:
         return {"ok": False, "error": "that is not a picture here"}
     made = pictures.thumb(path, q.get("w") or 256, {where[0]: root})
@@ -2502,6 +2583,10 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         q = qs(self.path)
         try:
+            if path.startswith("/api/") and path != "/api/pictures/find" and q.get("c"):
+                row = find_connector(q["c"])
+                if row and connector_is_clasped(row):
+                    return self._json(400, {"ok": False, "error": CLASPED_HIDDEN})
             if path == "/api/health":
                 return self._json(200, {"ok": True, "sku": SKU, "service": "file-cabinet"})
             if path == "/api/connectors":
