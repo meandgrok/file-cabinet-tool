@@ -1,4 +1,8 @@
-![FILE CABINET](header.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner/filecab-banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/banner/filecab-banner-light.png">
+  <img alt="fileCAB: Your files, letters and books in one quiet cabinet." src="docs/banner/filecab-banner-light.png" width="100%">
+</picture>
 
 # THE FILE CABINET · cc.tfc
 
