@@ -347,6 +347,9 @@ class _Engine:
             return None
         if got != root_r and root_r not in got.parents:
             return None
+        guard = getattr(self.host, "in_clasped", None)
+        if guard is not None and (guard(root, root / rel) or guard(root, path)):
+            return None  # CLASPED_GUARD: nothing inside a roseDIARY clasped/ folder
         return path
 
     def _maybe(

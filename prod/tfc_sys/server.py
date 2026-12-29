@@ -498,6 +498,51 @@ def under_root(root: Path, rel: str) -> Path | None:
     return target
 
 
+# CLASPED_GUARD: roseDIARY keeps private diary content in a clasped/ folder inside each
+# night's .rosedoc. fileCAB never lists, reads, previews, serves, or changes anything
+# inside such a folder. The night folder itself can still be moved, renamed, or trashed.
+CLASPED_HIDDEN = "no such file"
+
+
+def _clasped_parts(parts) -> bool:
+    for i in range(1, len(parts)):
+        if parts[i].casefold().rstrip(". ") == "clasped" and parts[i - 1].casefold().rstrip(". ").endswith(".rosedoc"):
+            return True
+    return False
+
+
+def in_clasped(root: Path | None, path: Path | None) -> bool:
+    """True if path is inside (or is) a clasped/ folder of a .rosedoc, by its name or by where it resolves."""
+    if root is None or path is None:
+        return False
+    try:
+        root_r = root.resolve()
+    except OSError:
+        root_r = root
+    try:
+        lex = Path(os.path.normpath(str(path)))
+        if _clasped_parts(lex.parts):
+            return True
+    except (OSError, ValueError):
+        pass
+    try:
+        res = path.resolve()
+    except OSError:
+        return True
+    return _clasped_parts(res.parts)
+
+
+def _rel_in_clasped(root: Path | None, rel: str) -> bool:
+    if root is None:
+        return False
+    cleaned = clean_rel(rel)
+    if cleaned is None:
+        return False
+    if _clasped_parts(tuple(cleaned.split("/"))):
+        return True
+    return in_clasped(root, root / cleaned if cleaned else root)
+
+
 def ext_of(path: Path) -> str:
     return path.suffix.lower()
 
@@ -589,6 +634,8 @@ def list_dir(cid: str, rel: str) -> dict[str, Any]:
     folder = under_root(root, rel)
     if folder is None:
         return {"ok": False, "error": "that path is outside the connector"}
+    if in_clasped(root, root / (clean_rel(rel) or "")) or in_clasped(root, folder):
+        return {"ok": False, "error": "not a folder"}
     if not folder.is_dir() or is_rosedoc(folder):
         return {"ok": False, "error": "not a folder"}
     entries: list[dict[str, Any]] = []
@@ -603,6 +650,8 @@ def list_dir(cid: str, rel: str) -> dict[str, Any]:
         child_rel = f"{cleaned}/{child.name}" if cleaned else child.name
         target = under_root(root, child_rel)
         if target is None:
+            continue
+        if in_clasped(root, child) or in_clasped(root, target):
             continue
         try:
             kind = kind_of(target)
@@ -634,6 +683,8 @@ def dxe_report(cid: str, rel: str) -> dict[str, Any]:
     path = under_root(root, rel)
     if path is None:
         return {"ok": False, "error": "that path is outside the connector"}
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return {"ok": False, "error": "not a .dxe"}
     if not path.exists() or not dxe_view.is_dxe(path):
         return {"ok": False, "error": "not a .dxe"}
     try:
@@ -654,6 +705,8 @@ def read_file(cid: str, rel: str) -> dict[str, Any]:
     path = under_root(root, rel)
     if path is None:
         return {"ok": False, "error": "that path is outside the connector"}
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     if not path.exists():
         return {"ok": False, "error": "no such file"}
     still = is_still(path)
@@ -821,6 +874,8 @@ def cabinet_package(cid: str, rel: str, stills: bool = False) -> tuple[Path | No
     path = under_root(root, rel)
     if path is None:
         return None, {"ok": False, "error": "that path is outside the connector"}
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return None, {"ok": False, "error": "that file is not a rosedoc"}
     folder = rosedoc_cabs.package_of(path, _still_suffixes() if stills else ())
     if folder is None:
         return None, {"ok": False, "error": "that file is not a rosedoc"}
@@ -1108,6 +1163,8 @@ def write_file(cid: str, rel: str, text: str) -> dict[str, Any]:
     path = under_root(root, rel)
     if path is None:
         return {"ok": False, "error": "that path is outside the connector"}
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     blocked = write_blocked(root, path)
     if blocked:
         return {"ok": False, "error": blocked}
@@ -1269,6 +1326,8 @@ def new_rosedoc(cid: str, rel: str) -> dict[str, Any]:
     if root is None:
         return {"ok": False, "error": "that folder is not on this machine"}
     folder = under_root(root, rel)
+    if _rel_in_clasped(root, rel) or in_clasped(root, folder):
+        return {"ok": False, "error": "not a folder"}
     if folder is None or not folder.is_dir() or is_rosedoc(folder):
         return {"ok": False, "error": "not a folder"}
     blocked = write_blocked(root, folder)
@@ -1301,6 +1360,8 @@ def new_folder(cid: str, rel: str, name: str) -> dict[str, Any]:
     if root is None:
         return {"ok": False, "error": "that folder is not on this machine"}
     folder = under_root(root, rel)
+    if _rel_in_clasped(root, rel) or in_clasped(root, folder):
+        return {"ok": False, "error": "not a folder"}
     if folder is None or not folder.is_dir() or is_rosedoc(folder):
         return {"ok": False, "error": "not a folder"}
     blocked = write_blocked(root, folder)
@@ -1341,6 +1402,8 @@ def rename_entry(cid: str, rel: str, name: str) -> dict[str, Any]:
     path = under_root(root, rel)
     if path is None or not path.exists():
         return {"ok": False, "error": "that file is not here"}
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     still = is_still(path)
     if path.is_dir() and not is_rosedoc(path) and not still:
         return {"ok": False, "error": "choose a file"}
@@ -1477,6 +1540,8 @@ def rename_folder(cid: str, rel: str, name: str) -> dict[str, Any]:
     path = under_root(root, cleaned)
     if path is None:
         return {"ok": False, "error": "that path is outside the connector"}
+    if _rel_in_clasped(root, cleaned) or in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     root_r = root.resolve()
     if path == root_r:
         return {"ok": False, "error": "the top of a connector cannot be renamed"}
@@ -1726,6 +1791,8 @@ def new_file(cid: str, rel: str, name: str) -> dict[str, Any]:
     if err:
         return err
     folder = under_root(root, rel)
+    if _rel_in_clasped(root, rel) or in_clasped(root, folder):
+        return {"ok": False, "error": "not a folder"}
     if folder is None or not folder.is_dir() or is_rosedoc(folder):
         return {"ok": False, "error": "not a folder"}
     blocked = write_blocked(root, folder)
@@ -1779,9 +1846,13 @@ def move_entry(cid: str, rel: str, to: str) -> dict[str, Any]:
     src = under_root(root, cleaned)
     if src is None or not src.exists():
         return {"ok": False, "error": "that file is not here"}
+    if _rel_in_clasped(root, cleaned) or in_clasped(root, src):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     dest_rel = clean_rel(to)
     if dest_rel is None:
         return {"ok": False, "error": "that path is outside the connector"}
+    if _rel_in_clasped(root, dest_rel) or in_clasped(root, under_root(root, dest_rel)):
+        return {"ok": False, "error": "that folder is not here"}
     dest_folder = under_root(root, dest_rel)
     if dest_folder is None or not dest_folder.is_dir() or is_rosedoc(dest_folder):
         return {"ok": False, "error": "not a folder"}
@@ -1870,6 +1941,8 @@ def trash_entry(cid: str, rel: str) -> dict[str, Any]:
     src = under_root(root, cleaned)
     if src is None or not src.exists():
         return {"ok": False, "error": "that file is not here"}
+    if _rel_in_clasped(root, cleaned) or in_clasped(root, src):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     root_r = root.resolve()
     try:
         src_r = src.resolve()
@@ -1930,6 +2003,8 @@ def convert_markdown(cid: str, rel: str) -> dict[str, Any]:
     path = under_root(root, rel)
     if path is None:
         return {"ok": False, "error": "that path is outside the connector"}
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     blocked = write_blocked(root, path)
     if blocked:
         return {"ok": False, "error": blocked}
@@ -2009,6 +2084,8 @@ def pack_picture(cid: str, rel: str) -> dict[str, Any]:
     if root is None:
         return {"ok": False, "error": "that folder is not on this machine"}
     path = under_root(root, rel)
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return {"ok": False, "error": "not a folder"}
     if path is None:
         return {"ok": False, "error": "that path is outside the connector"}
     blocked = write_blocked(root, path)
@@ -2049,10 +2126,14 @@ def raw_file(cid: str, rel: str) -> tuple[int, str, bytes] | dict[str, Any]:
     if root is None:
         return {"ok": False, "error": "that folder is not on this machine"}
     path = under_root(root, rel)
+    if _rel_in_clasped(root, rel) or in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     if path is not None and is_still(path):
         path = pictures.picture_in(path)
     if path is None or not path.is_file():
         return {"ok": False, "error": "no such file"}
+    if in_clasped(root, path):
+        return {"ok": False, "error": CLASPED_HIDDEN}
     try:
         size = path.stat().st_size
     except OSError:
