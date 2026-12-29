@@ -521,7 +521,6 @@ def under_root(root: Path, rel: str) -> Path | None:
 CLASPED_HIDDEN = "no such file"
 
 
-_OLD_DIARY_PHOTO = re.compile(r"ph-[0-9a-f]{8}(?:-[0-9]+)?\.(?:png|jpe?g|webp|gif|svg)", re.IGNORECASE)
 
 
 def _clasped_parts(parts) -> bool:
@@ -529,11 +528,11 @@ def _clasped_parts(parts) -> bool:
     for i in range(1, len(norm)):
         if norm[i] == "clasped" and norm[i - 1].endswith(".rosedoc"):
             return True
-    # Older roseDIARY versions left removed photos directly here:
-    # _trash/<stamp>/<night>.rosedoc/ph-<hex>.<ext>. Leave other trash readable.
-    for i in range(len(norm) - 3):
+    # Trashed diary nights and everything inside them: _trash/<stamp>/<night>.rosedoc.
+    # Other trash remains readable.
+    for i in range(len(norm) - 2):
         if (norm[i] == "_trash" and re.fullmatch(r"[0-9]{8}-[0-9]{6}", norm[i + 1])
-                and norm[i + 2].endswith(".rosedoc") and _OLD_DIARY_PHOTO.fullmatch(norm[i + 3])):
+                and norm[i + 2].endswith(".rosedoc")):
             return True
     return False
 
