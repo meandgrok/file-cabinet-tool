@@ -19,6 +19,12 @@ to it. Inside a connector you get a file list and a preview, and Pop lifts a
 file into its own window for editing text and code or previewing images and
 documents.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/filecab-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/filecab-light.png">
+  <img alt="fileCAB showing a preview of the letter Sunday by the sea, beside a folder tree of letters, pictures, and recipes." src="docs/screenshots/filecab-light.png" width="100%">
+</picture>
+
 - **Folders and connectors:** add, rename, reorder, star, colour, and give
   icons to connectors, then browse, search, create, rename, move, and trash
   files and folders inside them. Trashed items stay recoverable.
