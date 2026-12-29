@@ -639,6 +639,45 @@ def kind_of(path: Path) -> str:
     return "other"
 
 
+
+_REMOVED_ROM = "rom:"
+_LEGACY_ROM_FOLDERS = {"decks": "datbox"}
+
+
+def _rom_owner(row_or_path: Any, rom_hint: str = "") -> str:
+    """ROM key when a folder is one of a ROM's own data folders (.mypi/<ROM>, .mypi/decks, app-data/<ROM>)."""
+    if isinstance(row_or_path, dict):
+        hint = str(row_or_path.get("rom") or "").strip()
+        raw = str(row_or_path.get("path") or "")
+    else:
+        hint = rom_hint
+        raw = str(row_or_path or "")
+    if raw.strip().lower().startswith(_REMOVED_ROM):
+        return ""
+    try:
+        p = Path(_real_key(raw))
+    except (OSError, ValueError):
+        return ""
+    parent = p.parent.name.casefold()
+    base = p.name.casefold()
+    if parent == ".mypi":
+        if base in ("users", "libs", "skins", "skin-packs", "connector-icons", "cache", "tmp"):
+            return ""
+        return _LEGACY_ROM_FOLDERS.get(base, base)
+    if parent == "app-data":
+        return base
+    if hint and isinstance(row_or_path, dict):
+        return hint.casefold()
+    return ""
+
+
+def _folder_has_files(path: str | Path) -> bool:
+    try:
+        p = Path(path)
+        return p.is_dir() and any(p.iterdir())
+    except OSError:
+        return False
+
 def add_connector(name: str, folder: str, icon: str) -> dict[str, Any]:
     name = " ".join((name or "").split())[:48]
     icon = (icon or "").strip().replace("\n", "")[:8]
@@ -660,9 +699,34 @@ def add_connector(name: str, folder: str, icon: str) -> dict[str, Any]:
         for existing in rows:
             if _real_key(str(existing.get("path") or "")) == rk:
                 return {"ok": True, "connector": public_connector(existing), "duplicate": True}
+        rem_all = list(load_removed())
+        owner = _rom_owner(str(root))
+        # Adding back a ROM whose removed folder holds the files, by picking an empty sibling
+        # folder (.mypi/datBOX while the cards are in .mypi/decks): connect the folder with the files.
+        if owner and not _folder_has_files(root):
+            removed_with_files = [
+                x for x in rem_all
+                if not str(x).lower().startswith(_REMOVED_ROM) and _rom_owner(x) == owner
+                and _real_key(x) != rk and _folder_has_files(x)
+            ]
+            if len(removed_with_files) == 1:
+                root = Path(removed_with_files[0])
+                rk = _real_key(root)
+                for existing in rows:
+                    if _real_key(str(existing.get("path") or "")) == rk:
+                        return {"ok": True, "connector": public_connector(existing), "duplicate": True}
         row = {"id": secrets.token_hex(4), "name": name, "path": str(root), "icon": icon}
+        if owner:
+            row["rom"] = "datBOX" if owner == "datbox" else root.name
         rows.append(row)
-        rem = [x for x in load_removed() if _real_key(x) != rk]
+        rem = [x for x in rem_all if str(x).lower().startswith(_REMOVED_ROM) or _real_key(x) != rk]
+        if owner:
+            # The ROM is back: forget its ROM removal and its other removed folder paths.
+            rem = [
+                x for x in rem
+                if not (str(x).lower().startswith(_REMOVED_ROM) and str(x)[4:].strip().casefold() == owner)
+                and (str(x).lower().startswith(_REMOVED_ROM) or _rom_owner(x) != owner)
+            ]
         save_connectors(rows, removed_paths=rem)
     return {"ok": True, "connector": public_connector(row)}
 
@@ -675,12 +739,17 @@ def remove_connector(cid: str) -> dict[str, Any]:
         if len(kept) == len(rows):
             return {"ok": False, "error": "no such connector"}
         rem = list(load_removed())
-        rem_keys = {_real_key(x) for x in rem}
+        rem_keys = {str(x).strip().casefold() if str(x).lower().startswith(_REMOVED_ROM) else _real_key(x) for x in rem}
         for r in dropped:
             rk = _real_key(str(r.get("path") or ""))
             if rk and rk not in rem_keys:
                 rem.append(rk)
                 rem_keys.add(rk)
+            owner = _rom_owner(r)
+            if owner and (_REMOVED_ROM + owner) not in rem_keys:
+                # Record the removal for the ROM too, so no other folder of that ROM comes back.
+                rem.append(_REMOVED_ROM + owner)
+                rem_keys.add(_REMOVED_ROM + owner)
         save_connectors(kept, removed_paths=rem)
     return {"ok": True}
 
