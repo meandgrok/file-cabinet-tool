@@ -83,6 +83,14 @@ def connectors_path(start: Path | None = None) -> Path:
             raw = _read_key(cfg_in_root, "connectors")
             if raw:
                 return _resolve_from_cfg(cfg_in_root, raw)
+            # A released host without the shared registry: keep using the list File Cabinet
+            # used there before (its own store, or the pointer above the ROM).
+            cfg = find_mypi_yaml(start)
+            if cfg is not None:
+                raw = _read_key(cfg, "connectors")
+                if raw:
+                    return _resolve_from_cfg(cfg, raw)
+            raise FileNotFoundError("this Rosewood has no shared folder registry")
         return (root_p / "connectors.yaml").resolve()
     cfg = find_mypi_yaml(start)
     if cfg is not None:
