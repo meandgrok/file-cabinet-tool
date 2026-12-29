@@ -149,20 +149,48 @@ def _head(p: Path) -> dict[str, Any]:
     except (OSError, yaml.YAMLError):
         doc = None
     doc = doc if isinstance(doc, dict) else {}
-    return {"schema": doc.get("schema") or SCHEMA, "sku": doc.get("sku") or SKU}
+    out = {k: v for k, v in doc.items() if k != KEY}
+    out["schema"] = doc.get("schema") or SCHEMA
+    out["sku"] = doc.get("sku") or SKU
+    return out
+
+
+def removed(p: Path | None = None) -> list[str]:
+    """Read-only list of canonical real paths the user explicitly removed."""
+    p = Path(p) if p is not None else path()
+    if not p.is_file():
+        return []
+    try:
+        doc = yaml.safe_load(p.read_text(encoding="utf-8-sig"))
+    except (OSError, yaml.YAMLError):
+        return []
+    raw = doc.get("removed") if isinstance(doc, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return [str(x) for x in raw if x]
 
 
 def save(rows: list[dict[str, Any]], p: Path | None = None, old: Path | None = None,
-         head: dict[str, Any] | None = None) -> None:
-    """Write the list. Only File Cabinet calls this."""
+         head: dict[str, Any] | None = None, removed_paths: list[str] | None = None) -> None:
+    """Write the list atomically, preserving removed paths and header metadata."""
     p = Path(p) if p is not None else path()
     old = Path(old) if old is not None else json_path(p)
     p.parent.mkdir(parents=True, exist_ok=True)
-    out = dict(head) if head is not None else _head(p)
+    existing = _head(p)
+    out = dict(existing)
+    if head is not None:
+        out.update(head)
+    if removed_paths is not None:
+        if removed_paths:
+            out["removed"] = list(removed_paths)
+        else:
+            out.pop("removed", None)
     out.pop(KEY, None)
     out[KEY] = rows
     migrate(p, old)
-    p.write_text(dump_text(out), encoding="utf-8", newline="\n")
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(dump_text(out), encoding="utf-8", newline="\n")
+    tmp.replace(p)
 
 
 def rows(p: Path | None = None) -> list[dict[str, Any]]:

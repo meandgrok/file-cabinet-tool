@@ -72,14 +72,23 @@ def shared_root(start: Path | None = None) -> Path:
 
 
 def connectors_path(start: Path | None = None) -> Path:
-    cfg = find_mypi_yaml(start)
+    env_file = ENV.get("ROSEWOOD_FOLDERS_FILE", "").strip()
+    if env_file:
+        return Path(os.path.expandvars(os.path.expanduser(env_file))).resolve()
     env_root = ENV.get("MYPI_ROOT", "").strip()
+    if env_root:
+        root_p = Path(os.path.expandvars(os.path.expanduser(env_root))).resolve()
+        cfg_in_root = root_p / "mypi.yaml"
+        if cfg_in_root.is_file():
+            raw = _read_key(cfg_in_root, "connectors")
+            if raw:
+                return _resolve_from_cfg(cfg_in_root, raw)
+        return (root_p / "connectors.yaml").resolve()
+    cfg = find_mypi_yaml(start)
     if cfg is not None:
         raw = _read_key(cfg, "connectors")
         if raw:
             return _resolve_from_cfg(cfg, raw)
-    if env_root and cfg is None:
-        raise FileNotFoundError("mypi.yaml not found; cannot resolve connectors:")
     if cfg is None:
         raise FileNotFoundError("mypi.yaml not found; set MYPI_ROOT or add mypi.yaml at the pocket root")
     raise FileNotFoundError(f"{cfg} has no connectors:")

@@ -266,10 +266,13 @@ def app_data_connectors(existing_rows: list[dict[str, Any]]) -> list[dict[str, A
         return []
     seen_paths: set[str] = set()
     for row in existing_rows:
-        try:
-            seen_paths.add(str(Path(str(row.get("path") or "")).expanduser().resolve()))
-        except OSError:
-            pass
+        rk = _real_key(str(row.get("path") or ""))
+        if rk:
+            seen_paths.add(rk)
+    for rem in load_removed():
+        rk = _real_key(rem)
+        if rk:
+            seen_paths.add(rk)
     out: list[dict[str, Any]] = []
     try:
         children = sorted(base_dir.iterdir(), key=lambda p: p.name.casefold())
@@ -282,7 +285,7 @@ def app_data_connectors(existing_rows: list[dict[str, Any]]) -> list[dict[str, A
             resolved = str(child.resolve())
         except OSError:
             continue
-        if resolved in seen_paths:
+        if _real_key(resolved) in seen_paths:
             continue
         slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", child.name).strip("-").lower() or "rom"
         out.append({
@@ -302,9 +305,23 @@ def effective_connectors() -> list[dict[str, Any]]:
     return rows + extra if extra else rows
 
 
-def save_connectors(rows: list[dict[str, Any]]) -> None:
+def _real_key(raw: str | Path) -> str:
+    s = os.path.expandvars(os.path.expanduser(str(raw or "").strip()))
+    if not s:
+        return ""
+    try:
+        return os.path.normcase(os.path.realpath(s))
+    except OSError:
+        return os.path.normcase(os.path.abspath(s))
+
+
+def load_removed() -> list[str]:
+    return connections.removed(CONNECTORS)
+
+
+def save_connectors(rows: list[dict[str, Any]], removed_paths: list[str] | None = None) -> None:
     STORE.mkdir(parents=True, exist_ok=True)
-    connections.save(rows, CONNECTORS, CONNECTORS_JSON, head={"schema": SCHEMA, "sku": SKU})
+    connections.save(rows, CONNECTORS, CONNECTORS_JSON, head={"schema": SCHEMA, "sku": SKU}, removed_paths=removed_paths)
 
 
 def display_connector_name(row: dict[str, Any]) -> str:
@@ -627,27 +644,44 @@ def add_connector(name: str, folder: str, icon: str) -> dict[str, Any]:
     icon = (icon or "").strip().replace("\n", "")[:8]
     if not name:
         return {"ok": False, "error": "give the connector a name"}
+    if connector_is_clasped({"path": folder or ""}):
+        return {"ok": False, "error": "locked diary folders cannot be added"}
     try:
         root = Path(folder or "").expanduser().resolve()
     except OSError:
         return {"ok": False, "error": "that folder is not on this machine"}
     if not root.is_dir():
         return {"ok": False, "error": "that folder is not on this machine"}
-    row = {"id": secrets.token_hex(4), "name": name, "path": str(root), "icon": icon}
+    if connector_is_clasped({"path": str(root)}):
+        return {"ok": False, "error": "locked diary folders cannot be added"}
+    rk = _real_key(root)
     with LOCK:
         rows = load_connectors()
+        for existing in rows:
+            if _real_key(str(existing.get("path") or "")) == rk:
+                return {"ok": True, "connector": public_connector(existing), "duplicate": True}
+        row = {"id": secrets.token_hex(4), "name": name, "path": str(root), "icon": icon}
         rows.append(row)
-        save_connectors(rows)
+        rem = [x for x in load_removed() if _real_key(x) != rk]
+        save_connectors(rows, removed_paths=rem)
     return {"ok": True, "connector": public_connector(row)}
 
 
 def remove_connector(cid: str) -> dict[str, Any]:
     with LOCK:
         rows = load_connectors()
+        dropped = [r for r in rows if r.get("id") == cid]
         kept = [r for r in rows if r.get("id") != cid]
         if len(kept) == len(rows):
             return {"ok": False, "error": "no such connector"}
-        save_connectors(kept)
+        rem = list(load_removed())
+        rem_keys = {_real_key(x) for x in rem}
+        for r in dropped:
+            rk = _real_key(str(r.get("path") or ""))
+            if rk and rk not in rem_keys:
+                rem.append(rk)
+                rem_keys.add(rk)
+        save_connectors(kept, removed_paths=rem)
     return {"ok": True}
 
 
