@@ -1781,10 +1781,8 @@
         tr.setAttribute("aria-expanded", expanded ? "true" : "false");
         tr.appendChild(el("span", "rw-tree-caret" + (expanded ? " is-open" : ""), "\u25B8"));
         tr.insertAdjacentHTML("beforeend", '<svg class="rw-tree-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" width="13" height="13" aria-hidden="true"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>');
-      } else if (isSel) {
-        tr.appendChild(el("span", "rw-tree-dot"));
       } else {
-        tr.appendChild(el("span", "rw-tree-spacer"));
+        tr.insertAdjacentHTML("beforeend", window.TFCView.iconMarkup(e, 13).replace("<svg ", '<svg class="rw-tree-ico" '));
       }
       tr.appendChild(el("span", "rw-tree-label", e.name));
       if (!isDir && (e.kind === "edit" || e.kind === "code") && window.__DESK_EMBED) {
@@ -2141,14 +2139,10 @@
       row.setAttribute("data-kind", e.kind);
       if (e.pack) row.setAttribute("data-pack", "1");
       var ico = el("span", "rw-folder-ico");
-      if (e.kind === "dir") {
-        ico.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" width="15" height="15"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>';
-      } else {
-        ico.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" width="15" height="15"><path d="M4 2.5h5.2L12.5 5.8V13.5h-8.5z"/><path d="M9 2.5V6h3.5"/></svg>';
-      }
+      ico.innerHTML = window.TFCView.iconMarkup(e, 15);
       row.appendChild(ico);
       row.appendChild(el("span", "rw-folder-name", e.name));
-      row.appendChild(el("span", "rw-folder-kind", isDxe(e) ? ".dxe" : (e.kind === "dir" ? "folder" : (e.ext || e.kind))));
+      row.appendChild(el("span", "rw-folder-kind", isDxe(e) ? ".dxe" : (e.kind === "dir" ? "folder" : (e.ext || (e.kind === "other" ? "file" : e.kind)))));
       row.addEventListener("click", function () {
         if (isDxe(e)) selectDxe(e.rel);
         else if (e.kind === "dir") enterFolder(e.rel);
@@ -2283,6 +2277,20 @@
       }
     } else if (!(state.file && state.selected && state.file.still && state.file.raw && window.TFCPlate && window.TFCPlate.fill(stage, state.file))) {
       window.TFCView.fill(stage, state.selected ? state.file : null);
+      var addPop = function () {
+        var card = stage.querySelector(".file-no-preview");
+        if (!card || card.querySelector(".file-no-preview-actions")) return;
+        var actions = el("div", "file-no-preview-actions");
+        var pop = el("button", "file-no-preview-btn", "Pop onto desk");
+        pop.type = "button";
+        var selectedRel = state.selected;
+        pop.addEventListener("click", function () { popFile(selectedRel, fname); });
+        actions.appendChild(pop);
+        card.appendChild(actions);
+      };
+      addPop();
+      var previewImage = stage.querySelector(":scope > img");
+      if (previewImage) previewImage.addEventListener("error", addPop);
     }
     body.appendChild(stage);
     if (cab.open && isPackage() && cab.data && cab.rel === state.selected) body.appendChild(paintCab());

@@ -36,6 +36,8 @@ Click **Remove** beside a connector and confirm. Only the connector leaves the l
 - Click a folder to go into it. The trail at the top takes you back.
 - Click a file to preview it on the right.
 - **Pop** opens a file in its own window.
+- The list shows every type of file. Images, .sky files from Mira.ide, plain text, and code open as previews. HTML is shown as text.
+- A file without a preview shows its size and the date it was last changed. Use **Pop onto desk** to open it in its own window.
 - Markdown files (`.md`) open as a formatted page. Use **Preview** and **Edit** to switch between reading and changing the text.
 
 ## fileCAB and sideCAB

@@ -13,6 +13,7 @@ import json
 import mimetypes
 import os
 import re
+import stat
 import secrets
 import shutil
 import subprocess
@@ -824,7 +825,47 @@ def dxe_report(cid: str, rel: str) -> dict[str, Any]:
     return out
 
 
+BINARY_EXT = {
+    ".bin", ".zip", ".rom", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".tar",
+    ".exe", ".dll", ".so", ".dylib", ".pyc", ".sqlite", ".sqlite3", ".db",
+    ".mp3", ".wav", ".ogg", ".flac", ".m4a", ".mp4", ".mov", ".webm", ".avi",
+    ".woff", ".woff2", ".ttf", ".otf", ".dxe",
+}
+
+
+def decode_preview(data: bytes) -> str | None:
+    """Decode readable text; return None for binary data."""
+    try:
+        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+            text = data.decode("utf-16")
+        else:
+            text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    if re.search(r"[\x00-\x08\x0b\x0e-\x1f\x7f]", text):
+        return None
+    return text
+
+
 def read_file(cid: str, rel: str) -> dict[str, Any]:
+    out = _read_file(cid, rel)
+    if out.get("ok"):
+        # _read_file has already applied the connector and clasped-diary checks.
+        row = find_connector(cid)
+        root = connector_root(row) if row else None
+        path = under_root(root, rel) if root is not None else None
+        if root is not None and path is not None and not (_rel_in_clasped(root, rel) or in_clasped(root, path)):
+            try:
+                st = path.stat()
+                out["mtime"] = st.st_mtime
+                if not path.is_dir():
+                    out["size"] = st.st_size
+            except OSError:
+                pass
+    return out
+
+
+def _read_file(cid: str, rel: str) -> dict[str, Any]:
     row = find_connector(cid)
     if not row:
         return {"ok": False, "error": "no such connector"}
@@ -901,6 +942,27 @@ def read_file(cid: str, rel: str) -> dict[str, Any]:
                 base["pack"] = True
                 base["word"] = still_word()
         return base
+    # Other readable files, such as Mira.ide's .sky pages, get a read-only preview.
+    # kind_of and write_file keep their existing editing rules.
+    if ext not in BINARY_EXT:
+        try:
+            st = path.stat()
+            if stat.S_ISREG(st.st_mode):
+                if st.st_size > MAX_TEXT:
+                    base["note"] = "This file is too large to preview here."
+                    return base
+                with path.open("rb") as fh:
+                    data = fh.read(MAX_TEXT + 1)
+                if len(data) > MAX_TEXT:
+                    base["note"] = "This file is too large to preview here."
+                    return base
+                text = decode_preview(data)
+                if text is not None:
+                    base["kind"] = "preview"
+                    base["text"] = text
+                    return base
+        except OSError:
+            return {"ok": False, "error": "could not read that file"}
     base["note"] = "no preview"
     return base
 

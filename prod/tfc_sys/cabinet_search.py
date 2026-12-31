@@ -136,7 +136,7 @@ class _Engine:
         self.truncated = False
         self.limit = ""
         self.stopped = False
-        self.exts = set(getattr(host, "EDIT_EXT", ())) | set(getattr(host, "CODE_EXT", ())) | set(NOTE_EXT)
+        self.exts = set(getattr(host, "EDIT_EXT", ())) | set(getattr(host, "CODE_EXT", ())) | set(NOTE_EXT) | {".sky"}
         self.collect_cap = max(limits.max_results * 8, limits.max_results)
 
     def stop(self, reason: str) -> None:

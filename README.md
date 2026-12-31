@@ -10,7 +10,7 @@
 
 **Early-stage production — runs.**
 
-Version 0.1.8 · [Changes](CHANGELOG.md)
+Version 0.1.9 · [Changes](CHANGELOG.md)
 
 A local folder and connector hub by Dani and Grok · ALICE_BOX ([alicebox.io](https://alicebox.io), [dani@alicebox.io](mailto:dani@alicebox.io)), shared as part of [me & grok](https://github.com/meandgrok).
 
